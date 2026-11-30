@@ -810,8 +810,53 @@ function vX(){const s=S(),T=dnum(td()),tv=D.ss.reduce((a,x)=>a+x.ex.reduce((b,e)
 const LT={sup:2.25,agach:3,dead:3.5,hip:3.5};
 const MET={'corrida':[11,(w,r)=>r],'saltar corda':[11,(w,r)=>w],'series 400m':[11,(w,r)=>w*r/60],'corrida continua':[11,(w,r)=>r],'cooper':[11,(w,r)=>r],'marcha':[7,(w,r)=>r]};
 const MUL=n=>{n=nz(n);return/panturrilha|trapezio/.test(n)?.5:/mesa|leg ext|pull|abdu|pulley/.test(n)?.6:/lateral|rosca|tricep|bicep/.test(n)?.8:1};
-function xpE(e,kg){const c=cd(e.n);kg=+kg||+D.p.kg||0;const v=volE(e,kg);if(v>0)return v/XP_DIV*MUL(e.n);if(c&&c!==BW){const m=MET[nz(e.n)];return m?e.s.reduce((a,[w,r])=>a+m[0]*kg*Math.max(0,m[1](+w||0,+r||0))/60/2,0):0}return 0}
+function xpE(e,kg){
+  kg=+kg||+D.p.kg||0;
+  const nm=(e.n||'').toLowerCase();
+
+  // 1. Teste de Cooper (12 min): base por intensidade + bónus direto pela distância
+  if(nm.includes('cooper')){
+    let total=0;
+    (e.s||[]).forEach(([d,t])=>{
+      const distKm=d>50?d/1000:d;
+      const mins=t||12;
+      const base=13.5*kg*(mins/60);
+      const bonus=distKm*60;
+      total+=base+bonus;
+    });
+    return Math.round(total);
+  }
+
+  // 2. Séries de 400 m: valoriza cada série feita (sem penalizar pausas)
+  if(nm.includes('400')){
+    let total=0;
+    (e.s||[]).forEach(([a])=>{
+      const reps=(a>=1&&a<=25)?a:1;
+      total+=reps*40;
+    });
+    return Math.round(total);
+  }
+
+  // 3. Treino 3.1 (ou 3,1): multiplicador de 1.8x sobre o esforço de alta intensidade
+  if(nm.includes('3.1')||nm.includes('3,1')){
+    let total=0;
+    (e.s||[]).forEach(([,t])=>{
+      const mins=t||15;
+      total+=(12*kg*(mins/60))*0.9;
+    });
+    return Math.round(total);
+  }
+
+  const c=cd(e.n),v=volE(e,kg);
+  if(v>0)return v/XP_DIV*MUL(e.n);
+  if(c&&c!==BW){
+    const m=MET[nz(e.n)];
+    return m?e.s.reduce((a,[w,r])=>a+m[0]*kg*Math.max(0,m[1](+w||0,+r||0))/60/2,0):0;
+  }
+  return 0;
+}
 const sd=()=>{try{localStorage.setItem('gymrpg-draft',JSON.stringify({draft,dv}))}catch(e){}};
+  
 function bkChk(){if(!D.ss.length)return;if(!D.bk){D.bk=Date.now();save();return}if(Date.now()-D.bk>6048e5)setTimeout(()=>toast('💾 Mais de 7 dias sem backup: Histórico → Descarregar CSV/JSON.'),900)}
 function vMiss(s){const q=s.qw||{f:new Set,p:0,d:0},M=[['3 treinos de força (Dia1–4)',q.f.size>=3,q.f.size+'/3',150],['1 recorde pessoal',!!q.p,(q.p?1:0)+'/1',150],['Corrida / Dia 3.1 feito',!!q.d,(q.d?1:0)+'/1',100]];
  return`<div class="c text-sm"><div class="text-xs text-zinc-400">💪 Força relativa <b class="text-[#39ff88]">${Math.round(s.fs*100)}%</b> · Dedicação <b class="text-[#39ff88]">${fx(s.xpd)} XP</b> · nível = 85% força + 15% dedicação</div><b class="text-[#39ff88] block mt-3">🎯 Missões da semana</b>${M.map(([n,ok,p,x])=>`<div class="flex justify-between mt-1 ${ok?'text-[#7dffb3]':'text-zinc-300'}"><span>${ok?'✅':'⬜'} ${n}</span><span class="text-xs">${p} · +${x} XP</span></div>`).join('')}</div>`}
