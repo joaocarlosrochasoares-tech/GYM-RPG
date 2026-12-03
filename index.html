@@ -2002,7 +2002,9 @@ function loadFighterMedia(vidId, imgId, basePath, fallbackPhoto, mirror){
   }
   tryNext();
 }
-
+function stopBossCanvas(){
+  if(_bossAnimId){ cancelAnimationFrame(_bossAnimId); _bossAnimId = null; }
+}
 // Canvas do Boss otimizado (sem shadowBlur pesado que travava os vídeos)
 function startBossCanvas(tier){
   stopBossCanvas();
