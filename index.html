@@ -1959,15 +1959,7 @@ function loadFighterMedia(vidId, imgId, basePath, fallbackPhoto, mirror){
       vid.play().catch(()=>{});
     } else {
       vid.style.display = 'none';
-      img.src = c.src;
-      img.style.display = 'block';
-    }
-    return;
-  }
-
-  vid.style.display = 'none';
-  img.style.display = 'block';
-  img.src = fallbackPhoto || '';
+  img.style.display = 'none';
 
   const candidates = [
     { type:'vid', src: basePath + '.mp4' },
@@ -1978,7 +1970,10 @@ function loadFighterMedia(vidId, imgId, basePath, fallbackPhoto, mirror){
 
   let i = 0;
   function tryNext(){
-    if(i >= candidates.length) return;
+    if(i >= candidates.length){
+      if(fallbackPhoto){ img.src = fallbackPhoto; img.style.display = 'block'; }
+      return;
+    }
     const c = candidates[i++];
     if(c.type === 'vid'){
       vid.onerror = tryNext;
