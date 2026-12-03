@@ -2197,5 +2197,22 @@ function setArenaSub(mode){
   document.getElementById('arTrophyPanel').style.display = mode === 'trophy' ? 'grid' : 'none';
   document.getElementById('arFeedPanel').style.display = mode === 'feed' ? 'block' : 'none';
 }
+function preloadArenaMedia(){
+  if(!DUO || !DUO.url) return;
+  const wk = wkn(dnum(td()));
+  const bossNum = (Math.abs(wk) % BOSSES.length) + 1;
+  const tier = Math.min(5, Math.max(1, +DUO.bossTier || 1));
+
+  // Pré-carrega os vídeos dos dois lutadores e do Boss atual sem travar o Herói
+  const urls = [
+    ARENA_CFG.joaoBase + '.mp4',
+    ARENA_CFG.midinaBase + '.mp4',
+    `media/boss_${bossNum}_t${tier}.mp4`
+  ];
+  urls.forEach(src => {
+    fetch(src, { cache: 'force-cache' }).catch(() => {});
+  });
+}
+setTimeout(preloadArenaMedia, 1500);
 </script>
 </body></html>
