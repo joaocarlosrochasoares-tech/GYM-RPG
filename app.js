@@ -966,21 +966,78 @@ function sp() {
 }
 
 /* ===== SECÇÃO 2: TREINO (REGISTAR + TEMPORIZADOR + HISTÓRICO) ===== */
-let restSec = 0, restTimer = null;
+let restSec = 0, restEnd = 0, restTimer = null, _audioCtx = null;
+
+function unlockAudio() {
+  try {
+    const ACtx = window.AudioContext || window.webkitAudioContext;
+    if (!ACtx) return;
+    if (!_audioCtx) _audioCtx = new ACtx();
+    if (_audioCtx.state === 'suspended') _audioCtx.resume();
+  } catch (e) {}
+}
+
+function playRestBeep() {
+  try {
+    unlockAudio();
+    if (!_audioCtx) return;
+    const now = _audioCtx.currentTime;
+    // 3 toques curtos (2 médios + 1 agudo)
+    [[0, 880, 0.14], [0.22, 880, 0.14], [0.44, 1320, 0.28]].forEach(([off, freq, dur]) => {
+      const osc = _audioCtx.createOscillator();
+      const gain = _audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + off);
+      gain.gain.setValueAtTime(0.001, now + off);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + off + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
+      osc.connect(gain);
+      gain.connect(_audioCtx.destination);
+      osc.start(now + off);
+      osc.stop(now + off + dur + 0.02);
+    });
+  } catch (e) {}
+}
+
 function startRest(sec) {
+  unlockAudio(); // Desbloqueia o áudio no telemóvel no momento do clique
   clearInterval(restTimer);
   restSec = sec;
+  restEnd = Date.now() + sec * 1000;
   updateRestUI();
   restTimer = setInterval(() => {
-    restSec--;
+    restSec = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
     if (restSec <= 0) {
       clearInterval(restTimer);
       restTimer = null;
-      restSec = 0;
+      restEnd = 0;
+      playRestBeep();
       toast('⏱️ Descanso terminado! Próxima série.');
       try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) {}
     }
     updateRestUI();
+  }, 250);
+}
+
+function stopRest() {
+  clearInterval(restTimer);
+  restTimer = null;
+  restSec = 0;
+  restEnd = 0;
+  updateRestUI();
+}
+
+function fmtRest(s) {
+  return s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '0:00';
+}
+
+function updateRestUI() {
+  const bar = $('#restBar'), val = $('#restVal'), stp = $('#restStop');
+  if (!bar || !val) return;
+  bar.classList.toggle('active', restSec > 0);
+  val.textContent = fmtRest(restSec);
+  if (stp) stp.classList.toggle('hidden', restSec <= 0);
+}
   }, 1000);
 }
 function stopRest() { clearInterval(restTimer); restTimer = null; restSec = 0; updateRestUI(); }
@@ -1041,8 +1098,8 @@ function vLog() {
       <div class="row" style="gap:4px">
         <button class="g btn-xs btn-sq" onclick="startRest(60)">60s</button>
         <button class="g btn-xs btn-sq" onclick="startRest(90)">90s</button>
-        <button class="g btn-xs btn-sq" onclick="startRest(120)">2m</button>
-        ${restSec > 0 ? `<button class="g btn-xs btn-sq btn-danger" onclick="stopRest()">✕</button>` : ''}
+        <button class="g btn-xs btn-sq" onclick="startRest(180)">3m</button>
+        <button id="restStop" class="g btn-xs btn-sq btn-danger ${restSec > 0 ? '' : 'hidden'}" onclick="stopRest()">✕</button>
       </div>
     </div>
   </div>`;

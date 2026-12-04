@@ -12,6 +12,7 @@
   --bg-elevated: rgba(10, 32, 20, 0.94);
   --bg-nav: rgba(5, 18, 12, 0.90);
   --bg-input: rgba(3, 14, 9, 0.85);
+  --hero-bg: #14251d;
 
   --accent: #39ff88;
   --accent-2: #16a34a;
@@ -51,6 +52,7 @@
   --bg-elevated: rgba(10, 24, 46, 0.94);
   --bg-nav: rgba(5, 14, 28, 0.90);
   --bg-input: rgba(3, 10, 20, 0.85);
+  --hero-bg: #0d1b2a;
 
   --accent: #38bdf8;
   --accent-2: #0284c7;
@@ -456,7 +458,7 @@ h1, h2, h3, .hud-font, .ar-boss-name, .hero-lv {
   aspect-ratio: 2 / 3;
   border-radius: 18px;
   overflow: hidden;
-  background: var(--bg-surface-2);
+  background: var(--hero-bg);
   border: 1px solid var(--border-hi);
 }
 
@@ -487,6 +489,28 @@ h1, h2, h3, .hud-font, .ar-boss-name, .hero-lv {
 
 .av-cover { object-fit: cover; }
 .av-blue { filter: url(#blueShift); }
+.hero-box {
+  position: relative;
+  isolation: isolate;
+  margin: 12px auto 0;
+  width: 100%;
+  max-width: 340px;
+  aspect-ratio: 2 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--hero-bg);
+  border: 1px solid var(--border-hi);
+}
+#iV {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, transparent 7%, #000 16%, #000 84%, transparent 93%, transparent 100%),
+    linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, transparent 7%, #000 16%, #000 84%, transparent 93%, transparent 100%),
+    linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+  mask-composite: intersect;
+}
 
 #heroAuraCv {
   z-index: 20;
