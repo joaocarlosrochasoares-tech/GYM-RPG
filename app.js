@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v4.4 — Motor Partilhado (João & Midina)
+   GYM RPG v4.5 — Motor Partilhado (João & Midina)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -30,9 +30,10 @@ const fase = lv => RK2.indexOf(stg(lv)) + 1;
 let IM = {};
 try { IM = JSON.parse(localStorage.getItem(P.imgKey) || '{}'); } catch (e) {}
 
-let D = { p: {}, ss: [], cx: {}, u: {}, races: [], mch: {} };
+let D = { p: {}, ss: [], cx: {}, u: {}, races: [], racesDel: [], mch: {} };
 try { D = Object.assign(D, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(D.races)) D.races = [];
+if (!Array.isArray(D.racesDel)) D.racesDel = [];
 if (!D.mch || typeof D.mch !== 'object') D.mch = {};
 D.ss.forEach(s => { if (LG[s.day]) s.day = LG[s.day]; });
 if (!D.p || !D.p.kg) D.p = Object.assign({}, P.defaultProfile);
@@ -60,7 +61,7 @@ let subT = 'log';     // 'log' Registar | 'hist' Histórico
 let subP = 'ev';      // 'ev' Evolução | 'res' Resumo | 'pv' Provas | 'ach' Conquistas
 let subA = 'trophy';  // 'trophy' Troféus | 'feed' Atividade
 let day = DN[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, rs = 0;
-let ch = null, rch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
+let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
 let hf = '', hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '';
 const getDayDate = d => (dvByDay && dvByDay[d]) || td();
@@ -312,7 +313,11 @@ function raceCat(km) {
 }
 
 function computeRacesMeta() {
-  const list = Array.isArray(D.races) ? D.races.slice().sort((a, b) => (a.d || '') < (b.d || '') ? -1 : (a.d || '') > (b.d || '') ? 1 : 0) : [];
+  const all = Array.isArray(D.races) ? D.races.slice().sort((a, b) => (a.d || '') < (b.d || '') ? -1 : (a.d || '') > (b.d || '') ? 1 : 0) : [];
+  const todayStr = td();
+  const upcoming = all.filter(r => r && !(+r.sec > 0));
+  const due = upcoming.filter(r => r.d && r.d <= todayStr);
+  const list = all.filter(r => r && (+r.sec > 0));
   const map = new Map();
   const prs = {};
   const bestIdByCat = {};
@@ -352,7 +357,7 @@ function computeRacesMeta() {
   });
 
   return {
-    list, map, prs, totalXP, count: list.length, togetherCount, hasHalf,
+    list, upcoming, due, map, prs, totalXP, count: list.length, togetherCount, hasHalf,
     best10kSec: prs['10k'] ? prs['10k'].sec : 0,
     maxRaceBossDmg
   };
@@ -1052,58 +1057,6 @@ const vAI = () => `<div class="c col">
   <div class="row"><button class="b btn-sm" onclick="ai()">Guardar</button><button class="g btn-sm" onclick="ar()">Repor fase</button></div>
 </div>`;
 
-/* ===== RADAR DE ATRIBUTOS (João) ===== */
-function getHeroStats(s) {
-  const pScore = id => { const x = PV.find(q => q.id === id); return x && s.pb[id] ? Math.min(100, pf(x, s.pb[id]) / 1.5) : 0; };
-  const avg = arr => { const v = arr.filter(x => x > 0); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : Math.round(Math.min(40, s.lv * 0.8)); };
-  const str = Math.round(Math.min(100, s.fs * 100));
-  const end = avg([pScore('cooper'), pScore('marcha')]);
-  const agi = avg([pScore('c80'), pScore('salto comprimento'), pScore('box jump')]);
-  const dex = avg([pScore('barras'), pScore('flexoes 2min/1min'), pScore('abdominais 1min/1min')]);
-  const wil = Math.round(Math.min(100, Math.max(s.stk * 8, s.wk * 6, s.n > 0 ? 20 : 0)));
-  return { str, end, agi, dex, wil };
-}
-
-function vRadar(s) {
-  if (!P.hasProvas) return '';
-  const st = getHeroStats(s);
-  const items = [['⚔️ STR', 'Força', st.str], ['🫀 END', 'Resistência', st.end], ['⚡ AGI', 'Explosão', st.agi], ['🤸 DEX', 'Calistenia', st.dex], ['🔥 WIL', 'Disciplina', st.wil]];
-  return `<div class="c">
-    <div class="row-between mb2"><b class="t-acc">📊 Radar de Atributos</b><span class="t-xs t-mut">Escala 0–100</span></div>
-    <div class="radar-box"><canvas id="radCv"></canvas></div>
-    <div class="g5 mt2 tc">${items.map(([k, n, v]) => `<div class="subbox" style="padding:6px 4px"><div class="t-xxs t-dim">${k}</div><div class="t-sm fw-b t-acc num">${v}</div><div class="t-xxs t-mut trunc">${n}</div></div>`).join('')}</div>
-  </div>`;
-}
-
-function drawRadar() {
-  const cv = $('#radCv');
-  if (!cv || !window.Chart) return;
-  if (rch) { rch.destroy(); rch = null; }
-  const st = getHeroStats(S()), rgb = P.accentRgb;
-  rch = new Chart(cv, {
-    type: 'radar',
-    data: {
-      labels: ['STR (Força)', 'END (Resistência)', 'AGI (Explosão)', 'DEX (Calistenia)', 'WIL (Disciplina)'],
-      datasets: [{
-        label: 'Atributos',
-        data: [st.str, st.end, st.agi, st.dex, st.wil],
-        backgroundColor: `rgba(${rgb}, 0.22)`,
-        borderColor: P.accentHex,
-        pointBackgroundColor: P.accentHex,
-        pointBorderColor: '#04120b',
-        pointHoverBackgroundColor: '#fff',
-        borderWidth: 2,
-        pointRadius: 3.5
-      }]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      scales: { r: { min: 0, max: 100, beginAtZero: true, angleLines: { color: `rgba(${rgb}, 0.18)` }, grid: { color: 'rgba(255,255,255,0.1)' }, pointLabels: { color: '#e8fff1', font: { family: 'Chakra Petch', size: 11, weight: '600' } }, ticks: { display: false, stepSize: 25 } } },
-      plugins: { legend: { display: false } }
-    }
-  });
-}
-
 /* ===== CORRIDA (MENSAL & ANUAL) ===== */
 const MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 function vRunKm() {
@@ -1129,7 +1082,7 @@ function vRunKm() {
     }
   });
   (D.races || []).forEach(r => {
-    if (!r || !r.d || !(+r.km > 0)) return;
+    if (!r || !r.d || !(+r.km > 0) || !(+r.sec > 0)) return;
     const sk = +r.km, sm = (+r.sec || 0) / 60;
     aKm += sk; aMin += sm; aCnt++;
     if (r.d.slice(0, 4) === yr) { yKm += sk; yMin += sm; yCnt++; }
@@ -1250,7 +1203,7 @@ function vHero() {
   const imgCls = `hero-layer av ${P.avatarCover ? 'av-cover' : ''} ${P.avatarFilterBlue ? 'av-blue' : ''}`;
   const vidCls = `hero-layer av ${P.avatarFilterBlue ? 'av-blue' : ''}`;
 
-  return `${dlBanner()}
+  return `${dlBanner()}${raceDayBanner(s)}
   <div class="c c-hi tc">
     <div class="row-between">
       <div class="tl">
@@ -1301,8 +1254,6 @@ function vHero() {
   </div>
 
   ${vStk(s)}
-  ${vMiss(s)}
-  ${vAlmostThere(s, 2)}
 
   <div class="g2">
     ${Object.keys(L).map((k, i) => `<div class="c">
@@ -1312,8 +1263,7 @@ function vHero() {
     </div>`).join('')}
   </div>
 
-  ${vRunKm()}
-  ${vRadar(s)}`;
+  ${vRunKm()}`;
 }
 
 function sp() {
@@ -1881,7 +1831,7 @@ function fin() {
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const fmt = (e, z) => { const c = cd(e.n); return c ? c[2](z[0], z[1]) : `${fm(z[0])} kg × ${z[1]}`; };
 const csvT = () => 'data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fm(w), r].join(';')))).join('\n');
-const jsonT = () => JSON.stringify({ v: 7, p: D.p, ss: D.ss, races: D.races || [], mch: D.mch || {}, cx: D.cx, pm: D.pm, px: D.px, wh: D.wh, duo: D.duo }, null, 1);
+const jsonT = () => JSON.stringify({ v: 8, p: D.p, ss: D.ss, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, cx: D.cx, pm: D.pm, px: D.px, wh: D.wh, duo: D.duo }, null, 1);
 
 function dlf(n, t, m) {
   try {
@@ -1986,7 +1936,199 @@ function vProgresso() {
   return bar + body;
 }
 
-/* ===== PROVAS OFICIAIS DE CORRIDA (MURAL DE MEDALHAS) ===== */
+/* ===== PROVAS OFICIAIS DE CORRIDA (PRÓXIMAS PROVAS + MURAL DE MEDALHAS) ===== */
+const myAppUrl = () => location.href.split('#')[0].split('?')[0];
+
+function sendScheduledPush(toId, title, body, sendAfterISO, targetUrl) {
+  if (!PUSH_WORKER_URL || !body || !toId || !sendAfterISO) return Promise.resolve(false);
+  return fetch(PUSH_WORKER_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      to: toId,
+      title: title || '🏁 GYM RPG · Dia de Prova!',
+      body,
+      url: targetUrl || myAppUrl(),
+      send_after: sendAfterISO
+    })
+  }).then(r => r.ok).catch(() => false);
+}
+
+// Agenda notificação OneSignal para as 08:30 da manhã do dia da prova (janela máx. 29 dias do OneSignal)
+async function scheduleRacePush(r, alsoForPartner) {
+  if (!r || !r.d || +r.sec > 0) return false;
+  const target = new Date(r.d + 'T08:30:00');
+  const diffMs = target.getTime() - Date.now();
+  // OneSignal aceita send_after até 30 dias no futuro; se for hoje depois das 08:30, não agenda passado
+  if (!(diffMs > 60000 && diffMs <= 29 * 86400000)) return false;
+
+  const iso = target.toISOString();
+  const title = `🏁 Dia de Prova: ${r.name}!`;
+  const body = `Boa sorte nos ${fm(r.km)} km! Quando cruzares a meta, abre a app para registar o tempo oficial e atacar o Boss! 🏅`;
+
+  let changed = false;
+  if (!r.pushScheduled) {
+    const ok = await sendScheduledPush(myPushId(), title, body, iso, myAppUrl());
+    if (ok) { r.pushScheduled = true; changed = true; }
+  }
+  if (alsoForPartner && r.together && !r.partnerPushScheduled) {
+    const okP = await sendScheduledPush(partnerPushId(), title, body, iso, PARTNER_URL || undefined);
+    if (okP) { r.partnerPushScheduled = true; changed = true; }
+  }
+  return changed;
+}
+
+async function checkPendingRacePushes() {
+  if (!Array.isArray(D.races) || !D.races.length) return;
+  let anyChanged = false;
+  for (const r of D.races) {
+    if (!r || +r.sec > 0 || r.pushScheduled) continue;
+    const ok = await scheduleRacePush(r, false);
+    if (ok) anyChanged = true;
+  }
+  if (anyChanged) save();
+}
+
+function raceCountdownTxt(dStr) {
+  const diff = dnum(dStr) - dnum(td());
+  if (diff > 1) return `⏳ Faltam ${diff} dias`;
+  if (diff === 1) return '🔥 É AMANHÃ!';
+  if (diff === 0) return '🏁 É HOJE!';
+  return '⏱️ Regista o tempo!';
+}
+
+function raceDayBanner(s) {
+  const due = (s && s.racesMeta && s.racesMeta.due) || [];
+  if (!due.length) return '';
+  const todayStr = td();
+  return due.map(r => {
+    const isToday = r.d === todayStr;
+    return `<div class="c c-warn col">
+      <div class="row-between">
+        <b class="t-gold">${isToday ? '🏁 Hoje é Dia de Prova!' : '🏅 Prova Oficial por Concluir'}</b>
+        <span class="chip chip-warn">${fd(r.d)}</span>
+      </div>
+      <div class="t-xs"><b>${esc(r.name)}</b> · ${fm(r.km)} km (${esc(r.type)})${r.together ? ' · 💞 Juntos' : ''}</div>
+      <div class="t-xxs t-dim">${isToday ? 'Boa corrida! Quando acabares, coloca aqui o teu tempo oficial para ganhar a medalha, XP e atacar o Boss.' : 'Já passaste a meta? Regista o teu tempo oficial para transformar esta inscrição em medalha.'}</div>
+      <button class="b btn-sm btn-full" onclick="openRaceFinishModal('${esc(r.id)}')">⏱️ Registar Tempo Oficial</button>
+    </div>`;
+  }).join('');
+}
+
+function openRaceFinishModal(id) {
+  const r = (D.races || []).find(x => x.id === id);
+  if (!r) return;
+  const o = document.createElement('div');
+  o.id = 'raceFinModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.innerHTML = `<div class="c c-hi modal-box tl col">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-gold fw-b">🏅 Concluir Prova Oficial</div>
+        <div class="t-lg fw-b hud-font">${esc(r.name)}</div>
+        <div class="t-xxs t-dim">${fd(r.d)} · ${fm(r.km)} km · ${esc(r.type)}</div>
+      </div>
+      <div style="font-size:30px">🏁</div>
+    </div>
+    <label class="t-xs t-dim mt1">Tempo oficial (mm:ss ou h:mm:ss)
+      <input id="rcFinTime" class="i mt1" placeholder="Ex: 48:30 ou 1:45:20" onkeydown="if(event.key==='Enter')raceFinishSubmit('${esc(r.id)}')">
+    </label>
+    <label class="row t-xs t-dim" style="cursor:pointer">
+      <input id="rcFinTog" type="checkbox" ${r.together ? 'checked' : ''} style="accent-color:var(--accent);width:16px;height:16px">
+      <span>💞 <b>Corremos juntos</b> nesta prova</span>
+    </label>
+    <div class="row mt2">
+      <button class="g btn-sm f1" onclick="document.getElementById('raceFinModal').remove()">Cancelar</button>
+      <button class="b btn-sm f1" onclick="raceFinishSubmit('${esc(r.id)}')">🏅 Guardar Medalha</button>
+    </div>
+  </div>`;
+  const old = $('#raceFinModal'); if (old) old.remove();
+  document.body.append(o);
+  setTimeout(() => { const inp = $('#rcFinTime'); if (inp) inp.focus(); }, 60);
+}
+
+function finalizeCompletedRace(rObj, s0, bossBefore, wasAlreadyCompleted) {
+  const isCurWeek = wkn(dnum(rObj.d)) === wkn(dnum(td()));
+  invS();
+  let s1 = S();
+  let rInfo = s1.racesMeta.map.get(rObj);
+  let comboDmg = 0;
+
+  if (!wasAlreadyCompleted && isCurWeek && rInfo && checkCoupleCombo(rObj.d)) {
+    comboDmg = Math.max(1, Math.round(rInfo.baseBossDmg * 0.10));
+    rObj.comboDmg = comboDmg;
+    invS();
+  }
+
+  const nw = chk();
+  s1 = S();
+  rInfo = s1.racesMeta.map.get(rObj);
+  const bossAfter = (!wasAlreadyCompleted && isCurWeek) ? getBossSnapshot(s1) : null;
+  const duoRaceTriggered = !!(isCurWeek && bossBefore && bossAfter && !bossBefore.bothRaced && bossAfter.bothRaced);
+
+  if (typeof bgPulse === 'function') bgPulse();
+  if (typeof heroPulse === 'function') heroPulse();
+  if (stg(s1.lv)[0] > stg(s0.lv)[0]) face = 'video';
+  D.lv = s1.lv;
+  save();
+
+  if (wasAlreadyCompleted) {
+    duoPushWorkout(null, null, s1).then(() => duoPoll(true));
+    toast(`🏅 Prova "${rObj.name}" atualizada!`);
+    nb(nw);
+    R();
+    return;
+  }
+
+  const totalBossHit = isCurWeek ? ((rInfo ? rInfo.bossDmg : 0) + (duoRaceTriggered ? 500 : 0)) : 0;
+  const evText = isCurWeek
+    ? `🏅 ${DUO.me} completou a prova oficial "${rObj.name}" (${fm(rObj.km)} km em ${fmtRaceTime(rObj.sec)} · ${fmtPace(rObj.km, rObj.sec)}) e desferiu −${fx(totalBossHit)} HP no Boss!${rInfo && rInfo.isNewPR ? ' 👑 PR OFICIAL!' : ''}${duoRaceTriggered ? ' 🔥 BÓNUS DUPLA (+500 HP)!' : ''}`
+    : `🏅 ${DUO.me} registou a prova oficial "${rObj.name}" (${fd(rObj.d)} · ${fm(rObj.km)} km em ${fmtRaceTime(rObj.sec)} · ${fmtPace(rObj.km, rObj.sec)})${rInfo && rInfo.isNewPR ? ' 👑 PR OFICIAL!' : ''}!`;
+
+  duoPushWorkout(null, null, s1, {
+    type: 'race', who: DUO.me, d: rObj.d, day: rObj.name, km: rObj.km, min: Math.round(rObj.sec / 60),
+    xp: rInfo ? rInfo.xp : 0, text: evText, ts: Date.now()
+  }, isCurWeek);
+
+  R();
+  const notes = ['×1,4 Competição'];
+  if (rObj.type !== 'Estrada') notes.push(`${rObj.type} +15%`);
+  if (rInfo && rInfo.isNewPR) notes.push('🏅 PR +15%');
+  showVictoryModal({
+    kind: 'race',
+    title: rObj.name,
+    sub: `${fd(rObj.d)} · ${rObj.type}${rObj.together ? ' · 💞 Corremos juntos' : ''}`,
+    stat1Lbl: 'Tempo · Ritmo',
+    stat1Val: `${fmtRaceTime(rObj.sec)} · ${fmtPace(rObj.km, rObj.sec)}`,
+    xpGain: rInfo ? rInfo.xp : 0,
+    xpNote: notes.join(' · '),
+    s0, s1,
+    bossBefore: isCurWeek ? bossBefore : null,
+    bossAfter: isCurWeek ? bossAfter : null,
+    bossDmg: totalBossHit,
+    comboDmg,
+    duoRaceTriggered,
+    prs: (rInfo && rInfo.isNewPR) ? [`Recorde Oficial ${rInfo.cat.toUpperCase()}: ${fmtRaceTime(rObj.sec)}`] : [],
+    nwAch: nw,
+    nwMch: nw.mch || []
+  });
+}
+
+function raceFinishSubmit(id) {
+  const r = (D.races || []).find(x => x.id === id);
+  if (!r) return;
+  const sec = parseRaceTime($('#rcFinTime')?.value || '');
+  if (!(sec >= 60)) return toast('Indica o tempo oficial (ex.: 48:30 ou 1:45:20).');
+  const together = !!($('#rcFinTog')?.checked);
+  const s0 = S();
+  const bossBefore = getBossSnapshot(s0);
+  r.sec = sec;
+  r.together = together;
+  const modal = $('#raceFinModal'); if (modal) modal.remove();
+  finalizeCompletedRace(r, s0, bossBefore, false);
+}
+
 function raceFillDist(km) {
   const el = $('#rcKm');
   if (el) el.value = fm(km);
@@ -2004,9 +2146,15 @@ function raceCancelEdit() {
 }
 
 function raceDel(id) {
-  if (!confirm('Apagar esta prova oficial do mural?')) return;
+  if (!confirm('Apagar esta prova oficial?')) return;
+  const target = (D.races || []).find(r => r.id === id);
   D.races = (D.races || []).filter(r => r.id !== id);
+  D.racesDel = Array.isArray(D.racesDel) ? D.racesDel : [];
+  if (id && !D.racesDel.includes(id)) D.racesDel.push(id);
   if (raceEditId === id) raceEditId = '';
+  if (target && !(+target.sec > 0) && target.together && DUO.url) {
+    fetch(`${DUO.url}/rooms/${DUO.room}/upcomingRaces/${encodeURIComponent(id)}.json`, { method: 'DELETE' }).catch(() => {});
+  }
   invS();
   D.lv = S().lv;
   save();
@@ -2015,31 +2163,37 @@ function raceDel(id) {
   R();
 }
 
-function raceSave() {
+async function raceSave() {
   const name = ($('#rcName')?.value || '').trim();
   const d = ($('#rcDate')?.value || td()).trim();
   const type = ($('#rcType')?.value || 'Estrada').trim();
   const km = pn($('#rcKm')?.value || '');
-  const sec = parseRaceTime($('#rcTime')?.value || '');
+  const rawTime = ($('#rcTime')?.value || '').trim();
+  const sec = rawTime ? parseRaceTime(rawTime) : 0;
   const together = !!($('#rcTog')?.checked);
 
   if (!name) return toast('Indica o nome da prova oficial!');
   if (!(km > 0 && km <= 250)) return toast('Verifica a distância em km.');
-  if (!(sec >= 60)) return toast('Indica o tempo oficial (ex.: 48:30 ou 1:45:20).');
+  if (rawTime && !(sec >= 60)) return toast('Formato de tempo inválido (usa mm:ss ou h:mm:ss, ou deixa vazio para agendar).');
+  if (d > td() && sec > 0) return toast('Para provas futuras deixa o tempo vazio para agendar!');
 
   D.races = Array.isArray(D.races) ? D.races : [];
   const isEdit = !!raceEditId && D.races.some(r => r.id === raceEditId);
   const oldR = isEdit ? D.races.find(r => r.id === raceEditId) : null;
+  const wasCompleted = !!(oldR && +oldR.sec > 0);
   const s0 = S();
-  const bossBefore = !isEdit ? getBossSnapshot(s0) : null;
+  const bossBefore = !wasCompleted ? getBossSnapshot(s0) : null;
 
+  const dateChanged = !!(oldR && oldR.d !== d);
   const rObj = {
     id: isEdit ? raceEditId : ('r_' + Date.now()),
     d, name, type,
     km: Math.round(km * 100) / 100,
     sec,
     together,
-    comboDmg: isEdit && oldR ? (+oldR.comboDmg || 0) : 0
+    comboDmg: isEdit && oldR ? (+oldR.comboDmg || 0) : 0,
+    pushScheduled: (isEdit && oldR && !dateChanged) ? !!oldR.pushScheduled : false,
+    partnerPushScheduled: (isEdit && oldR && !dateChanged) ? !!oldR.partnerPushScheduled : false
   };
 
   if (isEdit) {
@@ -2048,63 +2202,34 @@ function raceSave() {
   } else {
     D.races.push(rObj);
   }
-  invS();
 
-  let s1 = S();
-  let rInfo = s1.racesMeta.map.get(rObj);
-  let comboDmg = 0;
-  if (!isEdit && rInfo && checkCoupleCombo(d)) {
-    comboDmg = Math.max(1, Math.round(rInfo.baseBossDmg * 0.10));
-    rObj.comboDmg = comboDmg;
-    invS();
+  // Modo Agendamento (sem tempo)
+  if (!sec) {
+    await scheduleRacePush(rObj, true);
+    if (together && DUO.url) {
+      try {
+        await fetch(`${DUO.url}/rooms/${DUO.room}/upcomingRaces/${encodeURIComponent(rObj.id)}.json`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: rObj.id, name: rObj.name, d: rObj.d, km: rObj.km, type: rObj.type,
+            together: true, createdBy: DUO.me || P.defaultName,
+            partnerPushScheduled: !!rObj.partnerPushScheduled, ts: Date.now()
+          })
+        });
+        if (!isEdit) {
+          sendPartnerPush('📅 Nova Prova Agendada!', `🏅 ${DUO.me} agendou "${rObj.name}" (${fm(rObj.km)} km · ${fd(rObj.d)}) para os dois!`);
+        }
+      } catch (e) {}
+    }
+    invS(); save(); R();
+    const daysLeft = dnum(rObj.d) - dnum(td());
+    const pushMsg = rObj.pushScheduled ? ' 🔔 Notificação OneSignal agendada para o dia da prova!' : (daysLeft > 29 ? ' 🔔 Notificação será agendada automaticamente a 29 dias da prova.' : '');
+    toast(`📅 Prova "${rObj.name}" agendada!${pushMsg}`);
+    return;
   }
 
-  const nw = chk();
-  s1 = S();
-  rInfo = s1.racesMeta.map.get(rObj);
-  const bossAfter = !isEdit ? getBossSnapshot(s1) : null;
-  const duoRaceTriggered = !!(bossBefore && bossAfter && !bossBefore.bothRaced && bossAfter.bothRaced);
-
-  if (typeof bgPulse === 'function') bgPulse();
-  if (typeof heroPulse === 'function') heroPulse();
-  if (stg(s1.lv)[0] > stg(s0.lv)[0]) face = 'video';
-  D.lv = s1.lv;
-  save();
-
-  if (isEdit) {
-    duoPushWorkout(null, null, s1).then(() => duoPoll(true));
-    toast(`🏅 Prova "${name}" atualizada!`);
-    nb(nw);
-    R();
-  } else {
-    const totalBossHit = (rInfo ? rInfo.bossDmg : 0) + (duoRaceTriggered ? 500 : 0);
-    const evText = `🏅 ${DUO.me} completou a prova oficial "${name}" (${fm(rObj.km)} km em ${fmtRaceTime(sec)} · ${fmtPace(rObj.km, sec)}) e desferiu −${fx(totalBossHit)} HP no Boss!${rInfo && rInfo.isNewPR ? ' 👑 PR OFICIAL!' : ''}${duoRaceTriggered ? ' 🔥 BÓNUS DUPLA (+500 HP)!' : ''}`;
-    duoPushWorkout(null, null, s1, {
-      type: 'race', who: DUO.me, d, day: name, km: rObj.km, min: Math.round(sec / 60),
-      xp: rInfo ? rInfo.xp : 0, text: evText, ts: Date.now()
-    }, true);
-    R();
-    const notes = ['×1,4 Competição'];
-    if (type !== 'Estrada') notes.push(`${type} +15%`);
-    if (rInfo && rInfo.isNewPR) notes.push('🏅 PR +15%');
-    showVictoryModal({
-      kind: 'race',
-      title: name,
-      sub: `${fd(d)} · ${type}${together ? ' · 💞 Corremos juntos' : ''}`,
-      stat1Lbl: 'Tempo · Ritmo',
-      stat1Val: `${fmtRaceTime(sec)} · ${fmtPace(rObj.km, sec)}`,
-      xpGain: rInfo ? rInfo.xp : 0,
-      xpNote: notes.join(' · '),
-      s0, s1,
-      bossBefore, bossAfter,
-      bossDmg: totalBossHit,
-      comboDmg,
-      duoRaceTriggered,
-      prs: (rInfo && rInfo.isNewPR) ? [`Recorde Oficial ${rInfo.cat.toUpperCase()}: ${fmtRaceTime(sec)}`] : [],
-      nwAch: nw,
-      nwMch: nw.mch || []
-    });
-  }
+  // Modo Concluído (com tempo oficial)
+  finalizeCompletedRace(rObj, s0, bossBefore, wasCompleted);
 }
 
 function vRaces() {
@@ -2112,6 +2237,8 @@ function vRaces() {
   const editing = raceEditId ? (D.races || []).find(x => x.id === raceEditId) : null;
   const catTiles = [['5k', '5 km'], ['10k', '10 km'], ['15k', '15 km'], ['21k', '21,1 km']];
   const revList = rmMeta.list.slice().reverse();
+  const upList = rmMeta.upcoming || [];
+  const todayStr = td();
 
   return `<div class="c c-hi">
     <div class="row-between mb2">
@@ -2128,17 +2255,47 @@ function vRaces() {
         </div>`;
       }).join('')}
     </div>
-    <div class="t-xxs t-dim mt2">⚡ Provas oficiais dão <b>×1,4 XP + bónus de distância</b>, causam <b>1,5× de dano direto ao Boss</b> e <b>+500 HP extra</b> se ambos correrem na mesma semana (sem afetar o Cabo de Guerra).</div>
+    <div class="t-xxs t-dim mt2">⚡ Provas oficiais dão <b>×1,4 XP + bónus de distância</b>, causam <b>1,5× de dano direto ao Boss</b> na semana da prova e <b>+500 HP extra</b> se ambos correrem na mesma semana.</div>
   </div>
+
+  ${upList.length ? `<div class="col">
+    <div class="row-between"><b class="t-acc">📅 Próximas Provas (${upList.length})</b><span class="t-xxs t-mut">Contagem decrescente</span></div>
+    ${upList.map(r => {
+      const isDue = r.d <= todayStr;
+      const typeIco = r.type === 'Trail' ? '⛰️' : r.type === 'Obstáculos' ? '🧱' : '🏃';
+      const daysLeft = dnum(r.d) - dnum(todayStr);
+      const pushBadge = r.pushScheduled
+        ? '<span class="race-tag" style="color:var(--accent-soft)">🔔 Push agendado</span>'
+        : (daysLeft > 29 ? '<span class="race-tag">⏳ Push ativa a 29d</span>' : '');
+      return `<div class="race-up-card ${isDue ? 'race-up-due' : ''}">
+        <div class="row-between">
+          <b class="hud-font trunc">${esc(r.name)}</b>
+          <span class="race-countdown">${raceCountdownTxt(r.d)}</span>
+        </div>
+        <div class="row row-wrap" style="gap:5px">
+          <span class="race-tag">📅 ${fd(r.d)}</span>
+          <span class="race-tag">${typeIco} ${esc(r.type)}</span>
+          <span class="race-tag num"><b>${fm(r.km)} km</b></span>
+          ${r.together ? '<span class="race-tag race-tag-duo">💞 Juntos</span>' : ''}
+          ${pushBadge}
+        </div>
+        <div class="row mt1">
+          <button class="${isDue ? 'b' : 'g'} btn-xs f1" onclick="openRaceFinishModal('${esc(r.id)}')">⏱️ Concluir &amp; Registar Tempo</button>
+          <button class="g btn-xs btn-sq" onclick="raceEdit('${esc(r.id)}')" title="Editar">✏️</button>
+          <button class="g btn-xs btn-sq btn-danger" onclick="raceDel('${esc(r.id)}')" title="Apagar">✕</button>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>` : ''}
 
   <div class="c col">
     <div class="row-between">
-      <b class="t-acc">${editing ? '✏️ Editar Prova Oficial' : '➕ Registar Nova Prova Oficial'}</b>
+      <b class="t-acc">${editing ? '✏️ Editar Prova Oficial' : '➕ Agendar ou Registar Prova Oficial'}</b>
       ${editing ? `<button class="g btn-xs" onclick="raceCancelEdit()">Cancelar</button>` : ''}
     </div>
     <input id="rcName" class="i i-sm" placeholder="Nome da prova (ex: São Silvestre, Meia de Lisboa)" value="${editing ? esc(editing.name) : ''}">
     <div class="g2">
-      <label class="t-xxs t-dim">Data<input id="rcDate" type="date" class="i i-sm mt1" value="${editing ? editing.d : td()}"></label>
+      <label class="t-xxs t-dim">Data da prova<input id="rcDate" type="date" class="i i-sm mt1" value="${editing ? editing.d : td()}"></label>
       <label class="t-xxs t-dim">Tipo
         <select id="rcType" class="i i-sm mt1">
           ${['Estrada', 'Trail', 'Obstáculos'].map(t => `<option value="${t}" ${editing && editing.type === t ? 'selected' : ''}>${t}</option>`).join('')}
@@ -2147,20 +2304,20 @@ function vRaces() {
     </div>
     <div class="g2">
       <label class="t-xxs t-dim">Distância (km)<input id="rcKm" class="i i-sm mt1" inputmode="decimal" placeholder="10" value="${editing ? fm(editing.km) : ''}"></label>
-      <label class="t-xxs t-dim">Tempo oficial (mm:ss ou h:mm:ss)<input id="rcTime" class="i i-sm mt1" placeholder="48:30" value="${editing ? fmtRaceTime(editing.sec) : ''}"></label>
+      <label class="t-xxs t-dim">Tempo oficial (vazio = agendar)<input id="rcTime" class="i i-sm mt1" placeholder="48:30 (opcional)" value="${editing && +editing.sec > 0 ? fmtRaceTime(editing.sec) : ''}"></label>
     </div>
     <div class="row row-wrap" style="gap:5px">
       ${[5, 10, 15, 21.1].map(k => `<button class="g btn-xs" onclick="raceFillDist(${k})">${fm(k)} km</button>`).join('')}
     </div>
     <label class="row t-xs t-dim" style="cursor:pointer">
       <input id="rcTog" type="checkbox" ${editing && editing.together ? 'checked' : ''} style="accent-color:var(--accent);width:16px;height:16px">
-      <span>💞 <b>Corremos juntos</b> nesta prova</span>
+      <span>💞 <b>Vamos / Corremos juntos</b> (partilha automaticamente com o parceiro)</span>
     </label>
-    <button class="b btn-sm btn-full" onclick="raceSave()">${editing ? '💾 Atualizar Prova' : '🏅 Guardar Prova & Atacar Boss'}</button>
+    <button class="b btn-sm btn-full" onclick="raceSave()">${editing ? '💾 Atualizar Prova' : '📅 Agendar / 🏅 Guardar Prova'}</button>
   </div>
 
   <div class="col">
-    ${revList.length ? revList.map(r => {
+    ${revList.length ? `<div class="row-between"><b class="t-gold">🏆 Mural de Medalhas (${revList.length})</b></div>` + revList.map(r => {
       const info = rmMeta.map.get(r) || {};
       const typeIco = r.type === 'Trail' ? '⛰️' : r.type === 'Obstáculos' ? '🧱' : '🏃';
       return `<div class="race-card ${info.isBest ? 'race-pr' : ''}">
@@ -2185,7 +2342,7 @@ function vRaces() {
           </div>
         </div>
       </div>`;
-    }).join('') : `<div class="c t-xs t-mut tc">Ainda sem provas oficiais registadas. Regista a vossa próxima corrida com dorsal acima para estrear o Mural de Medalhas!</div>`}
+    }).join('') : `<div class="c t-xs t-mut tc">Ainda sem medalhas concluídas. Agenda a próxima prova acima ou regista uma prova já feita com o tempo oficial!</div>`}
   </div>`;
 }
 
@@ -2378,6 +2535,7 @@ function vC() {
       ${D.p.title ? `<div class="tr"><div class="t-xxs t-dim">Título equipado</div><div class="hero-title-badge">👑 ${esc(D.p.title)}</div></div>` : ''}
     </div>
   </div>
+  ${vMiss(s)}
   ${vMonthlyChallenges(s)}
   ${vAlmostThere(s, 3)}` +
     cs.map(c => {
@@ -3383,7 +3541,7 @@ function getMyWeekStats(s) {
   const duelSS = wkSS.filter(x => dnum(x.d) <= w0 + 4);
   const wkVol = Math.round(duelSS.reduce((a, x) => a + x.ex.reduce((b, e) => b + volE(e, swt(x)), 0), 0));
   const wkWorkDmg = wkSS.reduce((a, x) => a + ((s.sx.get(x) || {}).x || 0) + (+x.comboDmg || 0), 0);
-  const wkRaces = (D.races || []).filter(r => { const n = dnum(r.d); return n >= w0 && n <= w0 + 6; });
+  const wkRaces = (D.races || []).filter(r => { if (!(+r.sec > 0)) return false; const n = dnum(r.d); return n >= w0 && n <= w0 + 6; });
   const wkRaceDmg = wkRaces.reduce((a, r) => a + (((s.racesMeta && s.racesMeta.map.get(r)) || {}).bossDmg || 0), 0);
   const wkXP = Math.round(wkWorkDmg + wkRaceDmg);
   const wkHasRace = wkRaces.length > 0;
@@ -3841,6 +3999,30 @@ async function duoPoll(force) {
     }
     const remoteClaims = data.claims || {};
     Object.keys(remoteClaims).forEach(k => { DUO.claims[k.replace('_', '|')] = true; });
+
+    // Importa provas oficiais futuras partilhadas ("Vamos juntos") do Firebase
+    const remoteUp = data.upcomingRaces || {};
+    let importedRace = false;
+    D.races = Array.isArray(D.races) ? D.races : [];
+    D.racesDel = Array.isArray(D.racesDel) ? D.racesDel : [];
+    Object.values(remoteUp).forEach(ur => {
+      if (!ur || !ur.id || !ur.name || !ur.d) return;
+      if (D.racesDel.includes(ur.id)) return;
+      if (D.races.some(x => x.id === ur.id || (x.d === ur.d && nz(x.name) === nz(ur.name)))) return;
+      const added = {
+        id: ur.id, d: ur.d, name: ur.name, type: ur.type || 'Estrada',
+        km: +ur.km || 0, sec: 0, together: true, comboDmg: 0,
+        pushScheduled: !!ur.partnerPushScheduled, partnerPushScheduled: true
+      };
+      D.races.push(added);
+      importedRace = true;
+      if (!added.pushScheduled) scheduleRacePush(added, false).then(ok => { if (ok) save(); });
+    });
+    if (importedRace) {
+      invS(); save();
+      toast('📅 Nova prova oficial partilhada adicionada em Progresso → Provas!');
+      if (V === 'p' && subP === 'rc') R();
+    }
 
     const evObj = data.events || {};
     const evList = Object.values(evObj).sort((a, b) => b.ts - a.ts).slice(0, 15);
@@ -4379,8 +4561,9 @@ function mergeMch(a, b) {
 function replaceD(o) {
   editIdx = -1; raceEditId = '';
   Object.keys(D).forEach(k => delete D[k]);
-  Object.assign(D, { p: {}, ss: [], cx: {}, u: {}, races: [], mch: {} }, o);
+  Object.assign(D, { p: {}, ss: [], cx: {}, u: {}, races: [], racesDel: [], mch: {} }, o);
   if (!Array.isArray(D.races)) D.races = [];
+  if (!Array.isArray(D.racesDel)) D.racesDel = [];
   if (!D.mch || typeof D.mch !== 'object') D.mch = {};
   if (D.duo && D.duo.url) { DUO = Object.assign(DUO, D.duo); localStorage.setItem(DUO_KEY, JSON.stringify(DUO)); }
   srt(); wInit(); CL.h = dh(); saveLocal();
@@ -4533,7 +4716,7 @@ function restoreBk() {
 }
 
 const out = t => { $('#io').value = t; $('#io').select(); };
-const xj = () => out(JSON.stringify({ v: 7, p: D.p, ss: D.ss, races: D.races || [], mch: D.mch || {}, cx: D.cx, pm: D.pm, px: D.px, wh: D.wh, duo: D.duo }));
+const xj = () => out(JSON.stringify({ v: 8, p: D.p, ss: D.ss, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, cx: D.cx, pm: D.pm, px: D.px, wh: D.wh, duo: D.duo }));
 const xc = () => out('data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fm(w), r].join(';')))).join('\n'));
 const cp = () => { const t = $('#io'); t.select(); try { navigator.clipboard.writeText(t.value).catch(() => document.execCommand('copy')); } catch (e) { document.execCommand('copy'); } toast('Copiado'); };
 const fl = i => { const r = new FileReader(); r.onload = () => imp(r.result); r.readAsText(i.files[0]); };
@@ -4548,6 +4731,7 @@ function imp(t) {
       editIdx = -1; raceEditId = '';
       D.ss = D.ss.concat(o.ss);
       if (Array.isArray(o.races)) D.races = mergeRaces(D.races, o.races);
+      if (Array.isArray(o.racesDel)) D.racesDel = [...new Set([...(D.racesDel || []), ...o.racesDel])];
       if (o.mch) D.mch = mergeMch(D.mch, o.mch);
       if (o.p && !D.p.kg) D.p = o.p;
       if (o.wh) D.wh = mergeWh(D.wh, o.wh);
@@ -4578,7 +4762,7 @@ function imp(t) {
 function rz() {
   if (!rs) { rs = 1; return toast('Clica outra vez para apagar tudo.'); }
   editIdx = -1; raceEditId = '';
-  D = { p: {}, ss: [], cx: {}, u: {}, races: [], mch: {} };
+  D = { p: {}, ss: [], cx: {}, u: {}, races: [], racesDel: [], mch: {} };
   save(); rs = 0; R();
 }
 
@@ -4703,16 +4887,21 @@ function renderTopbar() {
   </div>`;
 }
 
+function hasProgAlert() {
+  try { const s = S(); return !!(s && s.racesMeta && s.racesMeta.due && s.racesMeta.due.length > 0); } catch (e) { return false; }
+}
+
 function renderBnav() {
   const nav = $('#bnav');
   if (!nav) return;
-  const al = hasNotifAlert();
+  const al = hasNotifAlert() || hasProgAlert();
   const arAl = hasArenaAlert();
+  const prAl = hasProgAlert();
   const items = [
     ['h', '⚔️', 'Herói', al],
     ['t', '🏋️', 'Treino', false],
     ['a', '🔥', 'Arena', arAl],
-    ['p', '📈', 'Progresso', false],
+    ['p', '📈', 'Progresso', prAl],
     ['d', '⚙️', 'Dados', false]
   ];
   nav.innerHTML = `<div class="bnav-inner">${items.map(([k, ico, lbl, dot]) => `
@@ -4725,7 +4914,6 @@ function renderBnav() {
 
 function R() {
   if (ch) { ch.destroy(); ch = null; }
-  if (rch) { rch.destroy(); rch = null; }
   if (V !== 'h' && scanMode) { scanMode = false; scanSel = ''; face = 'video'; }
   if (V !== 'a') stopBossCanvas();
   syncBgMode();
@@ -4735,7 +4923,7 @@ function R() {
   const views = { h: vHero, t: vTreino, a: vArena, p: vProgresso, d: vDados };
   $('#m').innerHTML = (views[V] || vHero)();
 
-  if (V === 'h') { ap(); drawRadar(); }
+  if (V === 'h') ap();
   if (V === 'a') mountArena();
   if (V === 't' && subT === 'log') { pm0 = pmul(); upd(); }
   if (V === 'p' && subP === 'ev') dc();
@@ -4764,6 +4952,7 @@ function boot() {
   cloudInit();
   duoPoll(true);
   initPush();
+  setTimeout(checkPendingRacePushes, 2500);
   setTimeout(preloadArenaMedia, 1500);
   IDB.keys().then(ks => {
     let n = 0;
@@ -4774,6 +4963,7 @@ function boot() {
     if (!document.hidden) {
       onOpen();
       duoPoll(true);
+      checkPendingRacePushes();
       if (restSec > 0) { updateRestUI(); reqWakeLock(); }
     }
   });

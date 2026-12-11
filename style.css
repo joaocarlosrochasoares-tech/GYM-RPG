@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v4.4 — Unified Design System (João & Midina)
+   GYM RPG v4.5 — Unified Design System (João & Midina)
    Partilhado entre os dois repositórios · Tema controlado por [data-theme]
    ========================================================================== */
 
@@ -1109,13 +1109,6 @@ video.tug-fighter.mirror { transform: scaleX(-1) scale(var(--tug-vid-mirror-scal
   width: 100%;
 }
 
-.radar-box {
-  position: relative;
-  height: 230px;
-  max-width: 320px;
-  margin: 0 auto;
-}
-
 .cal-wrap { overflow-x: auto; }
 .cal-grid { display: flex; gap: 4px; }
 .cal-col { display: flex; flex-direction: column; gap: 4px; }
@@ -1660,6 +1653,45 @@ details.c summary::-webkit-details-marker { display: none; }
   36% { transform: translateX(6px) rotate(1deg); }
   54% { transform: translateX(-4px); }
   72% { transform: translateX(4px); }
+}
+
+/* ===== v4.5: PRÓXIMAS PROVAS (AGENDAMENTO & CONTAGEM DECRESCENTE) ===== */
+.race-up-card {
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-hi);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.race-up-due {
+  border-style: solid;
+  border-color: rgba(255, 209, 102, 0.65);
+  background: rgba(34, 26, 8, 0.72);
+  box-shadow: 0 0 20px rgba(255, 209, 102, 0.16);
+}
+
+.race-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid var(--border-hi);
+  color: var(--accent-soft);
+  white-space: nowrap;
+}
+
+.race-up-due .race-countdown {
+  background: rgba(255, 209, 102, 0.18);
+  border-color: rgba(255, 209, 102, 0.55);
+  color: var(--gold);
 }
 
 /* Responsivo (Telemóvel) */
