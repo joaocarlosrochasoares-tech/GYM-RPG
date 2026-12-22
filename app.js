@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v7.6 — Motor Partilhado (João & Midina)
+   GYM RPG v7.7 — Motor Partilhado (João & Midina)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -18,7 +18,7 @@ const LG = P.legacyDays || {};
 const PL = P.plans;
 const RK2 = P.ranks;
 const EMB = 'embutido';
-const APP_VER = 'v7.6';
+const APP_VER = 'v7.7';
 
 const dn = v => {
   const q = nz(String(v || '')).replace(/\s/g, '');
@@ -332,18 +332,21 @@ const MUL = n => {
   return /panturrilha|trapezio/.test(n) ? 0.5 : /mesa|leg ext|cadeira extensora|abdu|pulley/.test(n) ? 0.6 : /lateral|rosca|tricep|bicep/.test(n) ? 0.8 : 1;
 };
 
+const MARCHA_VEST_KG = 10;
+
 function runPaceXP(km, mins, kg, isMarcha, withKmBonus) {
   const refSpd = isMarcha ? 6.5 : 11.0;
   const baseCoef = isMarcha ? 0.65 : 0.85;
+  const effKg = isMarcha ? (kg + MARCHA_VEST_KG) : kg;
   const kmBonus = (withKmBonus && km > 0) ? (km * 25) : 0;
   if (km > 0 && mins > 0) {
     const spd = (km * 60) / mins;
     const ratio = Math.max(0.55, Math.min(2.2, spd / refSpd));
     const paceMult = Math.pow(ratio, 0.55);
-    return baseCoef * kg * km * paceMult + kmBonus;
+    return baseCoef * effKg * km * paceMult + kmBonus;
   }
-  if (km > 0) return baseCoef * kg * km + kmBonus;
-  if (mins > 0) return (isMarcha ? 7 : 11) * kg * (mins / 60);
+  if (km > 0) return baseCoef * effKg * km + kmBonus;
+  if (mins > 0) return (isMarcha ? 7 : 11) * effKg * (mins / 60);
   return 0;
 }
 
@@ -2045,12 +2048,13 @@ function upd() {
         }
         const isRunLike = ['esteira', 'passadeira', 'corrida', 'corrida continua', 'marcha', 'cooper', 'cardio (20/30min)', 'series 400m'].includes(nmL);
         const paceTxt = (s0 && dist0 > 0 && min0 > 0 && isRunLike) ? ` · ${fmtPace(dist0, min0 * 60)}` : '';
-        const spd = (s0 && dist0 > 0 && min0 > 0 && ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'corrida', 'corrida continua', 'cooper', 'cardio (20/30min)', 'series 400m'].includes(nmL)) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
+        const spd = (s0 && dist0 > 0 && min0 > 0 && ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'corrida', 'corrida continua', 'marcha', 'cooper', 'cardio (20/30min)', 'series 400m'].includes(nmL)) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
+        const vestTxt = nmL === 'marcha' ? ` · colete +${MARCHA_VEST_KG} kg` : '';
         o.className = 't-xxs tr t-soft num';
-        o.textContent = `Cardio · +${fx(cxp)} XP${paceTxt}${spd}`;
+        o.textContent = `Cardio · +${fx(cxp)} XP${paceTxt}${spd}${vestTxt}`;
       } else {
         o.className = 't-xxs tr t-mut';
-        o.textContent = 'Cardio · XP pelas kcal estimadas';
+        o.textContent = nmL === 'marcha' ? `Cardio · colete +${MARCHA_VEST_KG} kg incluído` : 'Cardio · XP pelas kcal estimadas';
       }
     }
   });
