@@ -14,7 +14,7 @@ const KEY = P.storageKey;
 const LEGACY_BAD_FB_URL = 'https://gym-rpg-casal-default-rtdb.europe-west1.firebasedatabase.app';
 const DEFAULT_FB_URL = (P.defaultFbUrl && P.defaultFbUrl !== LEGACY_BAD_FB_URL) ? P.defaultFbUrl : 'https://gym-rpg-casal-6f1d8-default-rtdb.europe-west1.firebasedatabase.app';
 const LEAGUE_ROOM = P.leagueRoom || 'liga-amigos';
-const MEDIA_BASE = P.sharedMediaBase || 'media/';
+const MEDIA_BASE = P.sharedMediaBase || (/^https?:$/.test(location.protocol) ? '/GYM-RPG/media/' : 'media/');
 const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
