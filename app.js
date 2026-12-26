@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.5 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.6 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,15 +19,14 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.5';
+const APP_VER = 'v9.6';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '26/12/2026',
-  title: 'Segurança, PIN & Cache Ampliada',
+  title: 'Duelos 1v1 na Liga & Alerta Mega-Boss',
   items: [
-    { scope: 'friends', text: '🔐 PIN de 4 dígitos: protege o teu perfil na Liga de Amigos ao entrar noutro telemóvel ou recuperar dados (podes definir ou alterar em ⚙️ Dados → O Teu Perfil).' },
-    '⚡ Código Centralizado: as futuras atualizações passam a chegar automaticamente a todos os perfis a partir do motor principal.',
-    '🎬 Cache de Vídeos Ampliada (150 ficheiros): espaço reforçado para guardar os 12 Mega-Bosses, Avatares e Bosses sem voltar a descarregar.'
+    '⚔️ Duelos 1v1 Semanais na Liga (Seg–Sex): visita o Herói de qualquer amigo e toca em «Desafiar 1v1» para lançar um duelo justo por Esforço Relativo durante a semana.',
+    '🔥 Alerta Automático Mega-Boss (<25% HP): assim que o Mega-Boss mensal entra na Fase Final, toda a Liga recebe uma notificação Push para o golpe decisivo!'
   ]
 };
 
@@ -2427,6 +2426,7 @@ function openVisitHeroModal(source, key) {
 
     ${!isMe ? `<div id="visitH2HBody" class="hidden">${renderVisitH2HHTML(pData, avInfo, s)}</div>` : ''}
 
+    ${!isMe && pData.slug ? renderVisitDuelBtnHTML(pData.slug, pData.name) : ''}
     <button class="b btn-sm btn-full" onclick="closeVisitHeroModal()">Fechar</button>
   </div>`;
 
@@ -5490,12 +5490,13 @@ const MEGA_BOSSES = [
 ];
 
 const emptyMegaBossState = () => ({ pressure: 0, tiers: {}, lastUpYm: '', lastEscYm: '', months: {}, trophies: {}, claims: {} });
-let LEAGUE = { enabled: true, players: {}, hist: {}, feed: [], removed: {}, megaboss: emptyMegaBossState(), seenTs: 0, lastTs: 0, _lastAutoPush: 0, _rev: 0 };
+let LEAGUE = { enabled: true, players: {}, hist: {}, feed: [], removed: {}, duels: {}, megaboss: emptyMegaBossState(), seenTs: 0, lastTs: 0, _lastAutoPush: 0, _rev: 0 };
 try { LEAGUE = Object.assign(LEAGUE, JSON.parse(localStorage.getItem(LEAGUE_KEY) || '{}')); } catch (e) {}
 if (!LEAGUE.seenTs) LEAGUE.seenTs = LEAGUE.lastTs || Date.now();
 if (!LEAGUE.players || typeof LEAGUE.players !== 'object') LEAGUE.players = {};
 if (!LEAGUE.hist || typeof LEAGUE.hist !== 'object') LEAGUE.hist = {};
 if (!LEAGUE.removed || typeof LEAGUE.removed !== 'object') LEAGUE.removed = {};
+if (!LEAGUE.duels || typeof LEAGUE.duels !== 'object') LEAGUE.duels = {};
 if (!LEAGUE.megaboss || typeof LEAGUE.megaboss !== 'object') LEAGUE.megaboss = emptyMegaBossState();
 LEAGUE.megaboss = Object.assign(emptyMegaBossState(), LEAGUE.megaboss);
 if (!Array.isArray(LEAGUE.feed)) LEAGUE.feed = [];
@@ -5530,6 +5531,7 @@ function saveLeagueCache() {
       players: LEAGUE.players || {},
       hist: compactHist,
       removed: LEAGUE.removed || {},
+      duels: LEAGUE.duels || {},
       megaboss: LEAGUE.megaboss || emptyMegaBossState(),
       feed: (LEAGUE.feed || []).slice(0, 20)
     }));
@@ -6310,6 +6312,7 @@ function hasArenaAlert() {
     try {
       const mbSt = computeMegaBossState(S());
       if (mbSt && !mbSt.isPreSeason && mbSt.dead && !mbSt.claimed && mbSt.myContributed) return true;
+      if (Object.values(LEAGUE.duels || {}).some(d => d && d.status === 'pending' && d.toSlug === myS)) return true;
     } catch (e) {}
   }
   if (!hasCoupleRoom()) return false;
@@ -8306,6 +8309,9 @@ async function leaguePush(ns, g, s1, customEv) {
     if (ev && LEAGUE.feed && LEAGUE.feed.length >= 28) {
       LEAGUE.feed.slice(27).forEach(old => { if (old && old.ts) fetch(`${base}/events/${old.ts}.json`, { method: 'DELETE' }).catch(() => {}); });
     }
+    if (ns || (ev && (ev.type === 'workout' || ev.type === 'race'))) {
+      checkMegaBossEnragePush(base, s1);
+    }
   } catch (e) {}
 }
 
@@ -8380,16 +8386,17 @@ async function leaguePoll(force) {
 
     // Leitura cirúrgica em paralelo (NUNCA baixa /backups/ de nenhum amigo!)
     const curWk = wkn(dnum(td()));
-    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw] = await Promise.all([
+    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw] = await Promise.all([
       fbJson(`${base}/players.json`),
       fbJson(`${base}/events.json`),
       fbJson(`${base}/meta/rev.json`),
       fbJson(`${base}/history/${curWk}.json`),
       fbJson(`${base}/history/${curWk - 1}.json`),
       fbJson(`${base}/meta/removed.json`),
-      fbJson(`${base}/megaboss.json`)
+      fbJson(`${base}/megaboss.json`),
+      fbJson(`${base}/meta/duels/${curWk}.json`)
     ]);
-    if (!playersRaw && !eventsRaw && !curHistRaw && !prevHistRaw && !removedRaw && !mbRaw) return;
+    if (!playersRaw && !eventsRaw && !curHistRaw && !prevHistRaw && !removedRaw && !mbRaw && !duelsRaw) return;
     _lgLastFullTs = Date.now();
     if (+revRaw) _lgRev = +revRaw;
 
@@ -8398,9 +8405,11 @@ async function leaguePoll(force) {
     const mkLgRxSig = arr => (arr || []).slice(0, 12).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}`).join('|');
     const prevRxSig = mkLgRxSig(LEAGUE.feed);
     const prevMbSig = JSON.stringify(LEAGUE.megaboss || {});
+    const prevDuelsSig = JSON.stringify(LEAGUE.duels || {});
 
     LEAGUE.players = playersRaw || {};
     LEAGUE.removed = (removedRaw && typeof removedRaw === 'object') ? removedRaw : {};
+    LEAGUE.duels = (duelsRaw && typeof duelsRaw === 'object') ? duelsRaw : {};
     LEAGUE.megaboss = Object.assign(emptyMegaBossState(), (mbRaw && typeof mbRaw === 'object') ? mbRaw : {});
     LEAGUE.hist = {};
     if (curHistRaw) LEAGUE.hist[curWk] = curHistRaw;
@@ -8461,7 +8470,8 @@ async function leaguePoll(force) {
       const newFeedTs = LEAGUE.feed[0] ? +LEAGUE.feed[0].ts : 0;
       const rxChanged = mkLgRxSig(LEAGUE.feed) !== prevRxSig;
       const mbChanged = JSON.stringify(LEAGUE.megaboss || {}) !== prevMbSig;
-      if (force || rxChanged || mbChanged || newFeedTs !== prevFeedTs || Object.keys(LEAGUE.players).length !== prevPCount) {
+      const duelsChanged = JSON.stringify(LEAGUE.duels || {}) !== prevDuelsSig;
+      if (force || rxChanged || mbChanged || duelsChanged || newFeedTs !== prevFeedTs || Object.keys(LEAGUE.players).length !== prevPCount) {
         const restBox = $('#leagueRestWrap');
         if (restBox && $('#mbStage')) {
           updateMegaBossDOM();
@@ -9190,6 +9200,220 @@ async function adminSaveMegaBossCfg() {
   }
 }
 
+/* ===== v9.6: ALERTA MEGA-BOSS <25% HP & DUELOS 1v1 SEMANAIS NA LIGA ===== */
+async function checkMegaBossEnragePush(base, sObj) {
+  try {
+    const st = computeMegaBossState(sObj || S());
+    if (!st || st.isPreSeason || st.dead || !st.enraged) return;
+    const locked = LEAGUE.megaboss && LEAGUE.megaboss.months && LEAGUE.megaboss.months[st.ym];
+    if (locked && locked.enragePushSent) return;
+    const remoteSent = await fbJson(`${base}/megaboss/months/${st.ym}/enragePushSent.json`);
+    if (remoteSent) {
+      LEAGUE.megaboss.months = LEAGUE.megaboss.months || {};
+      LEAGUE.megaboss.months[st.ym] = Object.assign({}, LEAGUE.megaboss.months[st.ym] || {}, { enragePushSent: true });
+      saveLeagueCache();
+      return;
+    }
+    await fetch(`${base}/megaboss/months/${st.ym}/enragePushSent.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(true)
+    });
+    LEAGUE.megaboss.months = LEAGUE.megaboss.months || {};
+    LEAGUE.megaboss.months[st.ym] = Object.assign({}, LEAGUE.megaboss.months[st.ym] || {}, { enragePushSent: true });
+    saveLeagueCache();
+    sendLeaguePush(
+      '🔥 MEGA-BOSS EM FÚRIA (<25% HP)!',
+      `${st.boss.ico} ${st.boss.name} está quase a cair! Faltam só ${fx(st.hp)} HP — bora dar o golpe final! ⚔️`
+    );
+  } catch (e) {}
+}
+
+function makeDuelId(slugA, slugB) {
+  return [String(slugA || ''), String(slugB || '')].sort().join('__');
+}
+
+function renderVisitDuelBtnHTML(peerSlug, peerName) {
+  const myS = getMySlug();
+  if (!peerSlug || peerSlug === myS) return '';
+  const dId = makeDuelId(myS, peerSlug);
+  const existing = (LEAGUE.duels && LEAGUE.duels[dId]) || null;
+  if (existing && existing.status === 'active') {
+    return `<div class="subbox t-xs tc t-acc fw-b">⚔️ Duelo 1v1 ativo esta semana com ${esc(peerName)}!</div>`;
+  }
+  if (existing && existing.status === 'pending') {
+    if (existing.toSlug === myS) {
+      return `<button class="b btn-sm btn-full" onclick="leagueAcceptDuel('${jsEsc(dId)}');closeVisitHeroModal()">✅ Aceitar Duelo 1v1 de ${esc(peerName)}</button>`;
+    }
+    return `<div class="subbox t-xs tc t-gold">⏳ Convite 1v1 enviado — à espera de ${esc(peerName)}...</div>`;
+  }
+  const dow = new Date().getDay();
+  if (dow === 6 || dow === 0) {
+    return `<div class="t-xxs t-mut tc">⚔️ Novos duelos 1v1 abrem na Segunda-feira (Seg–Sex).</div>`;
+  }
+  return `<button class="g btn-sm btn-full" style="border-color:rgba(255,209,102,0.48);color:var(--gold)" onclick="leagueChallengeDuel('${jsEsc(peerSlug)}','${jsEsc(peerName)}')">⚔️ Desafiar ${esc(peerName)} para Duelo 1v1 (Seg–Sex)</button>`;
+}
+
+async function leagueChallengeDuel(toSlug, toName) {
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl || !toSlug) return;
+  const myS = getMySlug();
+  const me = DUO.me || P.defaultName;
+  if (toSlug === myS) return;
+  const curWk = wkn(dnum(td()));
+  const dId = makeDuelId(myS, toSlug);
+  const duel = {
+    id: dId, wk: curWk,
+    fromSlug: myS, fromName: me,
+    toSlug, toName: toName || toSlug,
+    status: 'pending', ts: Date.now()
+  };
+  LEAGUE.duels = LEAGUE.duels || {};
+  LEAGUE.duels[dId] = duel;
+  saveLeagueCache();
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    await fetch(`${base}/meta/duels/${curWk}/${encodeURIComponent(dId)}.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(duel)
+    });
+    bumpRoomRev(base);
+    sendUserPush(toSlug, '⚔️ Desafio 1v1 na Liga!', `${me} desafiou-te para um Duelo 1v1 esta semana (Seg–Sex)! Entra na Liga de Amigos para aceitar.`);
+  } catch (e) {}
+  closeVisitHeroModal();
+  toast(`⚔️ Desafio 1v1 enviado a ${toName}!`);
+  const restBox = $('#leagueRestWrap');
+  if (restBox) restBox.innerHTML = vLeagueRestHTML();
+}
+
+async function leagueAcceptDuel(dId) {
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  const duel = LEAGUE.duels && LEAGUE.duels[dId];
+  if (!fbUrl || !duel) return;
+  const curWk = duel.wk || wkn(dnum(td()));
+  duel.status = 'active';
+  duel.acceptedTs = Date.now();
+  saveLeagueCache();
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    await fetch(`${base}/meta/duels/${curWk}/${encodeURIComponent(dId)}.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(duel)
+    });
+    bumpRoomRev(base);
+    sendUserPush(duel.fromSlug, '🔥 Duelo 1v1 Aceite!', `${duel.toName} aceitou o teu desafio 1v1 desta semana! Que vença o melhor esforço! ⚔️`);
+  } catch (e) {}
+  toast(`🔥 Duelo 1v1 iniciado contra ${duel.fromName}!`);
+  const restBox = $('#leagueRestWrap');
+  if (restBox) restBox.innerHTML = vLeagueRestHTML();
+  renderBnav();
+}
+
+async function leagueDeclineDuel(dId) {
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  const duel = LEAGUE.duels && LEAGUE.duels[dId];
+  if (!fbUrl || !duel) return;
+  const myS = getMySlug();
+  const curWk = duel.wk || wkn(dnum(td()));
+  const wasMine = duel.fromSlug === myS;
+  delete LEAGUE.duels[dId];
+  saveLeagueCache();
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    await fetch(`${base}/meta/duels/${curWk}/${encodeURIComponent(dId)}.json`, { method: 'DELETE' });
+    bumpRoomRev(base);
+    if (!wasMine) {
+      sendUserPush(duel.fromSlug, '⚔️ Duelo 1v1', `${duel.toName} recusou o desafio 1v1 desta semana.`);
+    }
+  } catch (e) {}
+  toast(wasMine ? 'Convite de duelo cancelado.' : 'Desafio 1v1 recusado.');
+  const restBox = $('#leagueRestWrap');
+  if (restBox) restBox.innerHTML = vLeagueRestHTML();
+  renderBnav();
+}
+
+function renderLeagueDuelsHTML() {
+  const myS = getMySlug();
+  const curWk = wkn(dnum(td()));
+  const all = Object.values(LEAGUE.duels || {}).filter(d => d && +d.wk === curWk);
+  if (!all.length) return '';
+
+  const s = S(), myLg = getMyLeagueStats(s);
+  const dow = new Date().getDay(), weekEnded = (dow === 6 || dow === 0);
+  const getRel = slug => {
+    if (slug === myS) return myLg.cur.rel;
+    const p = LEAGUE.players && LEAGUE.players[slug];
+    return (p && +p.wk === curWk) ? (+p.wkRel || 0) : 0;
+  };
+  const getTr = slug => {
+    if (slug === myS) return myLg.cur.trades;
+    const p = LEAGUE.players && LEAGUE.players[slug];
+    return (p && +p.wk === curWk) ? (+p.wkTrades || 0) : 0;
+  };
+
+  // Mostra primeiro os meus duelos (pendentes ou ativos) e depois outros duelos ativos da Liga
+  const visible = all
+    .filter(d => d.status === 'active' || d.fromSlug === myS || d.toSlug === myS)
+    .sort((a, b) => {
+      const aMe = (a.fromSlug === myS || a.toSlug === myS) ? 1 : 0;
+      const bMe = (b.fromSlug === myS || b.toSlug === myS) ? 1 : 0;
+      return (bMe - aMe) || ((+b.ts || 0) - (+a.ts || 0));
+    });
+  if (!visible.length) return '';
+
+  return `<div class="c col">
+    <div class="row-between">
+      <b class="t-gold">⚔️ Duelos 1v1 da Semana</b>
+      <span class="t-xxs t-dim">${weekEnded ? 'Resultado Final' : 'Seg–Sex · Esforço ×'}</span>
+    </div>
+    ${visible.map(d => {
+      const isMeFrom = d.fromSlug === myS, isMeTo = d.toSlug === myS;
+      if (d.status === 'pending') {
+        if (isMeTo) {
+          return `<div class="duel-card duel-pending">
+            <div class="t-xs fw-b t-gold">⚔️ ${esc(d.fromName)} desafiou-te para um Duelo 1v1!</div>
+            <div class="t-xxs t-dim">Duelo amigável esta semana por Esforço Relativo (×).</div>
+            <div class="g2 mt1">
+              <button class="b btn-xs" onclick="leagueAcceptDuel('${jsEsc(d.id)}')">✅ Aceitar</button>
+              <button class="g btn-xs btn-danger" onclick="leagueDeclineDuel('${jsEsc(d.id)}')">❌ Recusar</button>
+            </div>
+          </div>`;
+        }
+        return `<div class="duel-card duel-pending">
+          <div class="row-between t-xs">
+            <span class="t-gold fw-b">⏳ Desafio enviado a ${esc(d.toName)}</span>
+            <button class="g btn-xs" onclick="leagueDeclineDuel('${jsEsc(d.id)}')">Cancelar</button>
+          </div>
+        </div>`;
+      }
+
+      const lSlug = isMeTo ? d.toSlug : d.fromSlug;
+      const lName = isMeTo ? d.toName : d.fromName;
+      const rSlug = isMeTo ? d.fromSlug : d.toSlug;
+      const rName = isMeTo ? d.fromName : d.toName;
+      const lRel = getRel(lSlug), rRel = getRel(rSlug);
+      const lTr = getTr(lSlug), rTr = getTr(rSlug);
+      const tot = lRel + rRel;
+      const lPct = tot > 0 ? Math.min(92, Math.max(8, Math.round((lRel / tot) * 100))) : 50;
+      const winTxt = Math.abs(lRel - rRel) < 0.05
+        ? '🤝 Empate'
+        : lRel > rRel ? `🏆 ${esc(lName)}` : `🏆 ${esc(rName)}`;
+
+      return `<div class="duel-card ${(isMeFrom || isMeTo) ? 'duel-mine' : ''}">
+        <div class="row-between t-xs">
+          <b class="trunc" style="color:var(--accent)">${esc(lName)}${lSlug === myS ? ' (Tu)' : ''}</b>
+          <span class="t-xxs t-gold fw-b shrink0">${weekEnded ? winTxt : `${lPct}% – ${100 - lPct}%`}</span>
+          <b class="trunc tr" style="color:#38bdf8">${esc(rName)}${rSlug === myS ? ' (Tu)' : ''}</b>
+        </div>
+        <div class="h2h-bar-track" style="--h2h-l:var(--accent);--h2h-r:#38bdf8">
+          <div class="h2h-bar-l" style="width:${lPct}%"></div>
+          <div class="h2h-bar-mid"></div>
+        </div>
+        <div class="row-between t-xxs t-dim num">
+          <span>${fm(lRel)}× (${lTr} tr)</span>
+          <span>${fm(rRel)}× (${rTr} tr)</span>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
 function vLeagueRestHTML() {
   const rows = getLeagueRows();
   const maxVal = Math.max(1, ...rows.map(r => r[lgMetric] || 0));
@@ -9231,6 +9455,8 @@ function vLeagueRestHTML() {
       ${[['rel', '⚖️ Esforço'], ['xp', '⚡ XP'], ['km', '🏃 Km'], ['tr', '🏋️ Treinos']].map(([k, l]) => `<button class="ex-type-chip ${lgMetric === k ? 'on' : ''}" onclick="lgMetric='${k}';R()">${l}</button>`).join('')}
     </div>
   </div>
+
+  ${renderLeagueDuelsHTML()}
 
   ${renderLeagueCrownsHTML(rows)}
 
