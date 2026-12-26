@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.4 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.5 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,14 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.4';
+const APP_VER = 'v9.5';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '26/12/2026',
-  title: 'Correção das Apostas da Arena',
+  title: 'Segurança, PIN & Cache Ampliada',
   items: [
-    '🔒 Vencedor da Aposta Fixado: cada aposta guarda agora a semana em que foi fechada e congela o vencedor real até ser confirmada como cumprida — nunca mais muda de dono na semana seguinte.',
-    '🔄 Corrigir Aposta Anterior: se uma aposta antiga ficou por cumprir antes desta atualização, podes corrigir o vencedor com 1 toque diretamente no cartão da aposta.'
+    { scope: 'friends', text: '🔐 PIN de 4 dígitos: protege o teu perfil na Liga de Amigos ao entrar noutro telemóvel ou recuperar dados (podes definir ou alterar em ⚙️ Dados → O Teu Perfil).' },
+    '⚡ Código Centralizado: as futuras atualizações passam a chegar automaticamente a todos os perfis a partir do motor principal.',
+    '🎬 Cache de Vídeos Ampliada (150 ficheiros): espaço reforçado para guardar os 12 Mega-Bosses, Avatares e Bosses sem voltar a descarregar.'
   ]
 };
 
@@ -9319,7 +9320,7 @@ function vLeague() {
 }
 
 /* ===== ONBOARDING ZERO-CONFIG PARA AMIGOS ===== */
-let obState = { name: '', gender: 'm', kg: '', cm: '', tpl: 'ppl', checking: false, existing: null };
+let obState = { name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '', tpl: 'ppl', checking: false, existing: null };
 
 function obPickGender(g) {
   obState.gender = g === 'f' ? 'f' : 'm';
@@ -9336,18 +9337,29 @@ async function obSubmit(forceRecover) {
   const name = ($('#obName')?.value || obState.name || '').trim();
   const kg = pn($('#obKg')?.value || obState.kg || '');
   let cm = pn($('#obCm')?.value || obState.cm || '');
+  const rawPin = String($('#obPin')?.value ?? obState.pin ?? '').replace(/\D/g, '').slice(0, 4);
+  const rawRecPin = String($('#obRecPin')?.value ?? obState.recPin ?? '').replace(/\D/g, '').slice(0, 4);
   if (cm && cm < 3) cm *= 100;
   obState.name = name;
   obState.kg = kg ? String(kg) : '';
   obState.cm = cm ? String(cm) : '';
+  obState.pin = rawPin;
+  obState.recPin = rawRecPin;
 
   if (!name || name.length < 2) return toast('Escreve o teu nome (mínimo 2 letras).');
-  if (!(kg >= 30 && kg <= 300) || !(cm >= 100 && cm <= 250)) {
+  if (!forceRecover && (!(kg >= 30 && kg <= 300) || !(cm >= 100 && cm <= 250))) {
     return toast('Indica o teu peso (30–300 kg) e altura (100–250 cm).');
   }
   const slug = slugify(name);
   if (slug === 'joao' || slug === 'midina') {
     return toast(`O nome "${name}" já está reservado na Liga — acrescenta o apelido (ex.: ${name} S.).`);
+  }
+
+  if (forceRecover && obState.existing) {
+    const reqPin = obState.existing.pin || '';
+    if (reqPin && rawRecPin !== reqPin) {
+      return toast('🔐 PIN incorreto! Introduz o PIN de 4 dígitos desta conta.');
+    }
   }
 
   if (!forceRecover && !obState.existing) {
@@ -9362,10 +9374,12 @@ async function obSubmit(forceRecover) {
         if (raw && typeof raw === 'object' && (Array.isArray(raw.ss) || raw.p)) {
           const decoded = fbDecodeKeys(raw);
           obState.checking = false;
+          obState.recPin = '';
           obState.existing = {
             slug,
             n: (decoded.ss || []).length,
             lv: +decoded.lv || 1,
+            pin: (decoded.p && decoded.p.pin) ? String(decoded.p.pin) : '',
             data: decoded
           };
           R();
@@ -9376,8 +9390,13 @@ async function obSubmit(forceRecover) {
     obState.checking = false;
   }
 
+  if (!forceRecover && rawPin.length !== 4) {
+    return toast('🔐 Define um PIN de 4 dígitos (ex.: 1234) para proteger a tua conta.');
+  }
+
   const recGender = (forceRecover && obState.existing && obState.existing.data && obState.existing.data.p && obState.existing.data.p.gender) || obState.gender;
-  const prof = { name, gender: recGender === 'f' ? 'f' : 'm', slug, onboarded: true };
+  const finalPin = forceRecover ? ((obState.existing && obState.existing.pin) || rawPin || '') : rawPin;
+  const prof = { name, gender: recGender === 'f' ? 'f' : 'm', slug, pin: finalPin, onboarded: true };
   localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
   if (P.applyFriendProfile) P.applyFriendProfile(prof);
   Object.keys(VU).forEach(k => delete VU[k]);
@@ -9387,12 +9406,13 @@ async function obSubmit(forceRecover) {
 
   if (forceRecover && obState.existing && obState.existing.data) {
     replaceD(obState.existing.data, false);
-    if (!D.p.kg) D.p.kg = kg;
-    if (!D.p.cm) D.p.cm = cm;
+    if (!D.p.kg && kg >= 30) D.p.kg = kg;
+    if (!D.p.cm && cm >= 100) D.p.cm = cm;
     D.p.gender = prof.gender;
+    if (finalPin && !D.p.pin) D.p.pin = finalPin;
   } else {
     const tpl = PLAN_TEMPLATES[obState.tpl] || PLAN_TEMPLATES.ppl;
-    D.p = Object.assign({}, P.defaultProfile, { kg, cm, gender: prof.gender, v81XpOff: 0 });
+    D.p = Object.assign({}, P.defaultProfile, { kg, cm, gender: prof.gender, pin: finalPin, v81XpOff: 0 });
     D.plans = { days: tpl.days.slice(), map: JSON.parse(JSON.stringify(tpl.map)) };
     D.wh = [{ d: td(), kg: Math.round(kg * 10) / 10, _ts: Date.now() }];
     day = D.plans.days[0];
@@ -9443,6 +9463,9 @@ function vOnboarding() {
     ${obState.existing ? `<div class="c c-warn col">
       <b class="t-gold">🔍 Já existe um perfil « ${esc(obState.name)} »</b>
       <div class="t-xs t-dim">Encontrado backup na Liga com <b>Nível ${obState.existing.lv}</b> e <b>${obState.existing.n} treinos</b>. És tu a entrar noutro telemóvel?</div>
+      ${obState.existing.pin ? `<label class="t-xs t-dim mt1">🔐 Confirma o teu PIN de 4 dígitos para recuperar:
+        <input id="obRecPin" class="i i-sm mt1" type="password" inputmode="numeric" maxlength="4" placeholder="••••" value="${esc(obState.recPin)}" oninput="obState.recPin=this.value.replace(/\D/g,'').slice(0,4);this.value=obState.recPin" onkeydown="if(event.key==='Enter')obSubmit(true)">
+      </label>` : ''}
       <div class="col mt1">
         <button class="b btn-sm btn-full" onclick="obSubmit(true)">✅ Sim, sou eu — recuperar os meus dados</button>
         <button class="g btn-sm btn-full" onclick="obChangeName()">✏️ Não, quero usar outro nome</button>
@@ -9479,8 +9502,12 @@ function vOnboarding() {
         </label>
       </div>
 
+      <label class="t-xs t-dim">4. 🔐 PIN de 4 dígitos (protege a tua conta)
+        <input id="obPin" class="i mt1" type="password" inputmode="numeric" maxlength="4" placeholder="Ex: 1234 (4 números)" value="${esc(obState.pin)}" oninput="obState.pin=this.value.replace(/\D/g,'').slice(0,4);this.value=obState.pin">
+      </label>
+
       <div class="col-sm">
-        <span class="t-xs t-dim">4. Plano inicial (podes editar tudo depois)</span>
+        <span class="t-xs t-dim">5. Plano inicial (podes editar tudo depois)</span>
         ${Object.entries(PLAN_TEMPLATES).map(([k, t]) => `<button type="button" class="ob-tpl-btn ${obState.tpl === k ? 'on' : ''}" onclick="obPickTpl('${k}')">
           <b class="t-xs">${t.label}</b>
           <span class="t-xxs t-dim">${t.desc}</span>
@@ -9495,7 +9522,9 @@ function vOnboarding() {
 function friendSaveProfile() {
   const name = ($('#fpName')?.value || '').trim();
   const gender = $('#fpGender')?.value === 'f' ? 'f' : 'm';
+  const rawPin = String($('#fpPin')?.value || '').replace(/\D/g, '').slice(0, 4);
   if (!name || name.length < 2) return toast('Indica um nome válido.');
+  if (rawPin && rawPin.length !== 4) return toast('🔐 O PIN tem de ter exatamente 4 dígitos.');
   const newSlug = slugify(name);
   if (newSlug === 'joao' || newSlug === 'midina') {
     return toast(`O nome "${name}" está reservado na Liga — acrescenta o apelido (ex.: ${name} S.).`);
@@ -9503,7 +9532,8 @@ function friendSaveProfile() {
   const oldProf = getFriendProfile() || {};
   const oldName = DUO.me || oldProf.name || '';
   const slug = oldProf.slug || slugify(name);
-  const prof = { name, gender, slug, onboarded: true };
+  const finalPin = rawPin || (D.p && D.p.pin) || oldProf.pin || '';
+  const prof = { name, gender, slug, pin: finalPin, onboarded: true };
   localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
   if (P.applyFriendProfile) P.applyFriendProfile(prof);
   Object.keys(VU).forEach(k => delete VU[k]);
@@ -9516,6 +9546,7 @@ function friendSaveProfile() {
   DUO.me = name;
   localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
   D.p.gender = gender;
+  if (finalPin) D.p.pin = finalPin;
   if (D.duo) D.duo.me = name;
   save();
   leaguePush(null, null, S());
@@ -10397,8 +10428,12 @@ function vDados() {
 
   if (P.isFriendsApp) {
     const fp = getFriendProfile() || { name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm' };
+    const hasPin = !!((D.p && D.p.pin) || fp.pin);
     return `<div class="c c-hi col">
-      <b class="t-acc">👤 O Teu Perfil</b>
+      <div class="row-between">
+        <b class="t-acc">👤 O Teu Perfil</b>
+        <span class="chip ${hasPin ? 'chip-ok' : 'chip-warn'}">${hasPin ? '🔐 PIN ativo' : '⚠️ Sem PIN'}</span>
+      </div>
       <div class="g2">
         <label class="t-xxs t-dim">Nome<input id="fpName" class="i i-sm mt1" value="${esc(fp.name || DUO.me)}"></label>
         <label class="t-xxs t-dim">Avatar &amp; Regras
@@ -10408,6 +10443,9 @@ function vDados() {
           </select>
         </label>
       </div>
+      <label class="t-xxs t-dim">🔐 PIN de 4 dígitos ${hasPin ? '(alterar opcional)' : '(recomendado — protege a tua conta)'}
+        <input id="fpPin" class="i i-sm mt1" type="password" inputmode="numeric" maxlength="4" placeholder="${hasPin ? '•••• (já definido)' : 'Define 4 números (ex: 1234)'}" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)">
+      </label>
       <button class="b btn-sm btn-full" onclick="friendSaveProfile()">💾 Guardar Perfil</button>
     </div>
 
@@ -10683,7 +10721,7 @@ function getTourSlides() {
       bullets: [
         '<b>iPhone (Safari):</b> toca em <b>Partilhar (⬆️) → Adicionar ao ecrã principal</b> e abre sempre pelo ícone criado (obrigatório no iOS para notificações).',
         '<b>Android (Chrome):</b> menu <b>⋮ → Instalar app</b> para abrir em ecrã inteiro e carregar instantaneamente.',
-        'Depois vai a <b>⚙️ Dados → 🔔 Ativar Notificações Push</b> para receber avisos da Liga, reações, dias de prova e Arena. Os teus treinos sincronizam automaticamente na nuvem!'
+        'Depois vai a <b>⚙️ Dados → 🔔 Ativar Notificações Push</b> para receber avisos da Liga, reações e dias de prova. Se mudares de telemóvel ou limpares o histórico, basta entrar com o teu <b>Nome exato + PIN de 4 dígitos</b> para recuperar tudo!'
       ],
       tip: '✅ Podes rever este Tour ou consultar o guia completo a qualquer momento em ⚙️ Dados → ❓ Como Funciona.',
       isLast: true
@@ -10781,7 +10819,7 @@ function vHowItWorksCard() {
     ],
     [
       '📲 Instalar App, Notificações Push e Nuvem',
-      '<b>Instalar:</b> no <b>iPhone (Safari)</b> usa <i>Partilhar → Adicionar ao ecrã principal</i> e abre sempre pelo ícone; no <b>Android (Chrome)</b> usa <i>⋮ → Instalar app</i>.<br><b>Notificações:</b> depois de instalada, toca em <b>🔔 Ativar Notificações Push</b> em ⚙️ Dados e permite.<br><b>Nuvem:</b> os treinos guardam-se automaticamente no Firebase — se mudares de telemóvel, basta abrir o link e entrar com o mesmo nome para recuperar tudo.'
+      '<b>Instalar:</b> no <b>iPhone (Safari)</b> usa <i>Partilhar → Adicionar ao ecrã principal</i> e abre sempre pelo ícone; no <b>Android (Chrome)</b> usa <i>⋮ → Instalar app</i>.<br><b>Notificações:</b> depois de instalada, toca em <b>🔔 Ativar Notificações Push</b> em ⚙️ Dados e permite.<br><b>Nuvem &amp; PIN:</b> os treinos guardam-se automaticamente no Firebase — se mudares de telemóvel ou limpares o histórico do navegador, basta abrir o link e entrar com o teu <b>Nome exato + PIN de 4 dígitos</b> para recuperar tudo.'
     ]
   ];
 
