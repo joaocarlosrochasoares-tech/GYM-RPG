@@ -9001,15 +9001,8 @@ function renderMegaBossStageHTML(st) {
       ? `0 / ${fx(st.maxHP)} HP <span class="ar-dead-tag">DERROTADO</span>`
       : `${fx(st.hp)} / ${fx(st.maxHP)} HP${st.pressurePct > 0 ? ` <span class="ar-press-tag">+${st.pressurePct}%</span>` : ''}`;
 
-  return `<div id="mbStage" class="ar-boss-stage mb-stage ${st.isPreSeason ? 'mb-preseason' : ''} ${st.enraged ? 'ar-boss-enrage' : ''} ${st.dead ? 'ar-boss-dead' : ''}" style="--tier-col:${st.boss.col};--tier-glow:${st.boss.glow}">
-    <video id="mbVid" class="ar-boss-media" autoplay loop muted playsinline style="display:none"></video>
-    <img id="mbImg" class="ar-boss-media" alt="${esc(st.boss.name)}">
-    <canvas id="mbCanvas" class="ar-boss-canvas"></canvas>
-    <div id="mbChestWrap">${(!st.isPreSeason && st.dead) ? (st.claimed
-      ? `<button type="button" class="ar-chest-overlay ar-chest-opened" onclick="showMegaBossLootModal('${st.ym}')" title="Ver recompensa da Raid">${renderBossChestSVG(true)}</button>`
-      : (st.myContributed ? `<button type="button" class="ar-chest-overlay ar-chest-ready" onclick="leagueClaimMegaBoss('${st.ym}')" title="Abrir Baú da Liga">${renderBossChestSVG(false)}</button>` : '')
-    ) : ''}</div>
-    <div class="ar-boss-hud-top">
+  return `<div id="mbStage" class="mb-card ${st.isPreSeason ? 'mb-preseason' : ''} ${st.enraged ? 'ar-boss-enrage' : ''} ${st.dead ? 'ar-boss-dead' : ''}" style="--tier-col:${st.boss.col};--tier-glow:${st.boss.glow}">
+    <div class="mb-hud-top">
       <div class="ar-boss-head">
         <div id="mbName" class="ar-boss-name">${esc(st.boss.ico + ' ' + st.boss.name)}</div>
         <div class="row shrink0" style="gap:5px">
@@ -9025,7 +9018,16 @@ function renderMegaBossStageHTML(st) {
       <div id="mbPhaseSlot">${renderMegaBossPhasePillHTML(st)}</div>
       <div id="mbOkSlot">${(!st.isPreSeason && st.dead && st.overkill > 0) ? `<div class="ar-ok-track mt1"><div class="ar-ok-fill" style="width:${st.overkillPct}%"></div><div class="ar-ok-txt">⚡ OVERKILL +${fx(st.overkill)} · Disputa pelo 👑 MVP continua!</div></div>` : ''}</div>
     </div>
-    <div class="ar-boss-hud-bot">
+    <div class="mb-media-wrap">
+      <video id="mbVid" class="mb-media" autoplay loop muted playsinline style="display:none"></video>
+      <img id="mbImg" class="mb-media" alt="${esc(st.boss.name)}">
+      <canvas id="mbCanvas" class="ar-boss-canvas"></canvas>
+      <div id="mbChestWrap">${(!st.isPreSeason && st.dead) ? (st.claimed
+        ? `<button type="button" class="ar-chest-overlay ar-chest-opened" onclick="showMegaBossLootModal('${st.ym}')" title="Ver recompensa da Raid">${renderBossChestSVG(true)}</button>`
+        : (st.myContributed ? `<button type="button" class="ar-chest-overlay ar-chest-ready" onclick="leagueClaimMegaBoss('${st.ym}')" title="Abrir Baú da Liga">${renderBossChestSVG(false)}</button>` : '')
+      ) : ''}</div>
+    </div>
+    <div class="mb-hud-bot">
       <div id="mbTopSlot">${renderMegaBossTopDmgHTML(st)}</div>
       <div id="mbActSlot">${renderMegaBossActionHTML(st)}</div>
     </div>
