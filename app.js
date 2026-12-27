@@ -4818,8 +4818,8 @@ function vP() {
 /* Peso Corporal */
 function wInit() {
   if (!Array.isArray(D.wh)) D.wh = [];
-  if (!D.wh.length && +D.p.kg > 0) {
-    const d = D.ss.length ? D.ss.map(x => x.d).filter(Boolean).sort()[0] : td();
+  if (!D.wh.length && +D.p.kg > 0 && D.ss.length > 0) {
+    const d = D.ss.map(x => x.d).filter(Boolean).sort()[0] || td();
     D.wh.push({ d, kg: +D.p.kg });
   }
   wCur();
