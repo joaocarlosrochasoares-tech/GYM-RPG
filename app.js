@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.8 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.9 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,16 +19,16 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.8';
+const APP_VER = 'v9.9';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '28/12/2026',
-  title: 'Remo no Cardio, Timer Fiável & Sync sem Falhas',
+  title: 'Visual Renovado, Pódio Top 3, Partilha & Poupança de Bateria',
   items: [
-    '🚣 Remo adicionado ao Cardio: cálculo justo de XP por tempo e ritmo (8,5 a 15 METs) e integrado no Scanner Muscular.',
-    '⏱️ Temporizador de Descanso reforçado: verifica automaticamente o fim ao desbloquear o telemóvel e envia notificação local se o ecrã estiver bloqueado.',
-    '☁️ Sincronização inteligente no ginásio: aguarda a rede acordar ao desbloquear o telemóvel e repete automaticamente em caso de falha momentânea.',
-    '⚖️ Equilíbrio de Cardio Feminino (×1,55 no Esforço Relativo): aplicado automaticamente a todas as mulheres no jogo.'
+    '✨ Novo Design: barra de navegação flutuante translúcida, molduras dinâmicas por Fase, painel único de Atributos de Força (1RM) e transições suaves.',
+    '🏆 Pódio Top 3 na Liga de Amigos + botão 📸 Partilhar (gera imagem do Herói ou do treino para WhatsApp/Instagram).',
+    '🏃 Gráfico de Corrida (km/mês e ritmo médio) integrado em Progresso → Evolução + Resumo Mensal automático no dia 1.',
+    '🔋 Otimização de Bateria: animações pausam automaticamente fora de vista e no ecrã de Treino, mais interruptor «Modo Poupança de Bateria» em Dados.'
   ]
 };
 
@@ -106,7 +106,21 @@ let nxType = 'weight';
 let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, rs = 0;
 let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
-let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '';
+let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h';
+const ECO_KEY = P.storageKey + '_eco';
+let ECO = localStorage.getItem(ECO_KEY) === '1';
+function setEcoMode(on) {
+  ECO = !!on;
+  try { localStorage.setItem(ECO_KEY, ECO ? '1' : '0'); } catch (e) {}
+  if (ECO) { stopAppBg(); stopHeroAura(); stopBossCanvas(); if (face === 'video') face = 'frente'; }
+  else { syncCanvasLoops(); }
+  toast(ECO ? '🔋 Modo Poupança de Bateria ativado (sem partículas nem vídeos em loop)' : '⚡ Modo Visual Completo ativado');
+  R();
+}
+function getPhaseTierCls(lv) {
+  const f = fase(Math.max(1, +lv || 1));
+  return f >= 8 ? 'ph-legend' : f >= 6 ? 'ph-gold' : f >= 4 ? 'ph-silver' : 'ph-bronze';
+}
 const getDayDate = d => (dvByDay && dvByDay[d]) || td();
 
 const CARDIO_OPTS = ['ESTEIRA', 'BICICLETA', 'ELÍPTICA', 'ESCADAS', 'CORRIDA', 'REMO'];
@@ -1295,7 +1309,7 @@ async function vsrc(k) {
 function vis() {
   const v = $('#iV'), elF = $('#iF'), elB = $('#iB');
   if (!v || !elF || !elB) return;
-  const hv = hasV(CK);
+  const hv = !ECO && hasV(CK);
   const f = scanMode ? scanSide : ((face === 'video' && !hv) ? 'frente' : face);
 
   if (f === 'video') {
@@ -2034,7 +2048,8 @@ function getRunStatsSnapshot() {
 function renderMiniAvatarHTML(gender, lv, size) {
   const av = getRemoteAvatarInfo(gender === 'f' ? 'f' : 'm', Math.max(1, +lv || 1));
   const sz = size || 30;
-  return `<span class="lg-mini-av" style="width:${sz}px;height:${sz}px;border-color:${av.accentHex}88"><img src="${av.frente}" alt="" loading="lazy" class="${av.blue ? 'av-blue' : ''}" onerror="this.style.display='none';this.parentNode.textContent='${av.isF ? '♀️' : '♂️'}'"></span>`;
+  const phCls = getPhaseTierCls(lv);
+  return `<span class="lg-mini-av ${phCls}" style="width:${sz}px;height:${sz}px"><img src="${av.frente}" alt="" loading="lazy" class="${av.blue ? 'av-blue' : ''}" onerror="this.style.display='none';this.parentNode.textContent='${av.isF ? '♀️' : '♂️'}'"></span>`;
 }
 
 function buildHeroSnapshot(sObj) {
@@ -2510,7 +2525,7 @@ function vHero() {
       </div>
     </div>` : ''}
 
-    <div id="heroBox" class="hero-box" style="--aura-glow:rgba(${mCol},.52);--aura-bot:rgba(${mCol},.32)">
+    <div id="heroBox" class="hero-box ${getPhaseTierCls(s.lv)}" style="--aura-glow:rgba(${mCol},.52);--aura-bot:rgba(${mCol},.32)">
       <div class="hero-hud-top">
         <div class="hero-hud-pill tl">
           <div class="t-xxs upper t-dim">Nível</div>
@@ -2551,16 +2566,34 @@ function vHero() {
 
   ${vStk(s)}
 
-  ${P.customPlans ? `<div class="row-between">
-    <span class="t-xxs upper t-dim fw-b">🏋️ Os Teus 4 Exercícios (1RM)</span>
-    <button class="g btn-xs" onclick="openHeroLiftsModal()">✏️ Escolher exercícios</button>
-  </div>` : ''}
-  <div class="g2">
-    ${getHeroShowcaseCards(s).map(c => `<div class="c">
-      <div class="row-between"><span class="t-lg">${c.icon}</span><span class="t-xxs upper t-dim">1RM Est.</span></div>
-      <div class="t-xs t-dim mt1 trunc" title="${esc(c.name)}">${esc(c.name)}</div>
-      <div class="t-xl fw-b t-acc hud-font num">${c.rm ? fm(c.rm) : '—'}<span class="t-xs"> kg</span></div>
-    </div>`).join('')}
+  <div class="c hero-rpg-panel col-sm">
+    <div class="row-between">
+      <b class="t-acc t-xs">⚔️ Atributos de Força (1RM)</b>
+      <div class="row" style="gap:5px">
+        ${P.customPlans ? `<button class="g btn-xs" onclick="openHeroLiftsModal()">✏️ Escolher</button>` : ''}
+        <button class="g btn-xs" onclick="shareHeroCard()" title="Partilhar Cartão do Herói">📸 Partilhar</button>
+      </div>
+    </div>
+    <div class="rpg-attr-grid">
+      ${getHeroShowcaseCards(s).map(c => {
+        const ths = (P.achievements && P.achievements.liftThresholds) || [40, 60, 80, 100, 120, 140, 160];
+        const nextT = ths.find(t => t > (c.rm || 0)) || 0;
+        const prevT = nextT ? (ths[ths.indexOf(nextT) - 1] || 0) : (ths[ths.length - 1] || 100);
+        const pct = nextT ? Math.min(100, Math.max(0, Math.round((((c.rm || 0) - prevT) / Math.max(1, nextT - prevT)) * 100))) : 100;
+        const rem = nextT ? Math.max(0.5, Math.round((nextT - (c.rm || 0)) * 10) / 10) : 0;
+        return `<button type="button" class="rpg-attr-item" onclick="openExChart('${jsEsc(c.name)}')" title="Ver evolução de ${esc(c.name)}">
+          <div class="row-between">
+            <span class="t-xs fw-b trunc">${c.icon} ${esc(c.name)}</span>
+            <span class="t-sm fw-b t-acc hud-font num shrink0">${c.rm ? fm(c.rm) + ' kg' : '—'}</span>
+          </div>
+          <div class="rpg-attr-track"><div class="rpg-attr-fill" style="width:${c.rm ? pct : 0}%"></div></div>
+          <div class="row-between t-xxs t-mut mt1 num">
+            <span>${!c.rm ? 'Sem registo' : nextT ? `Faltam ${fm(rem)} kg` : '👑 Patamar Máx.'}</span>
+            <span>${nextT ? `→ ${nextT} kg` : '100%'}</span>
+          </div>
+        </button>`;
+      }).join('')}
+    </div>
   </div>
 
   ${vRunKm()}
@@ -2609,6 +2642,17 @@ function setRestTone(t) {
   saveSndCfg();
   R();
   playRestBeep();
+}
+
+function vEcoModeCfg() {
+  return `<div class="c col-sm">
+    <div class="row-between">
+      <b class="t-acc">🔋 Poupança de Bateria</b>
+      <span class="chip ${ECO ? 'chip-ok' : ''}">${ECO ? 'Ativo' : 'Normal'}</span>
+    </div>
+    <div class="t-xs t-dim">As animações já pausam automaticamente no ecrã de Treino e em segundo plano. Ativa o <b>Modo Eco</b> para desligar também partículas e vídeos em loop (usa fotos nítidas e poupa ainda mais bateria).</div>
+    <button class="${ECO ? 'g' : 'b'} btn-sm btn-full mt1" onclick="setEcoMode(${ECO ? 'false' : 'true'})">${ECO ? '⚡ Voltar ao Modo Visual Completo' : '🔋 Ativar Modo Poupança de Bateria'}</button>
+  </div>`;
 }
 
 function vRestSoundCfg() {
@@ -3561,6 +3605,210 @@ function showPhaseAwakenModal(aw) {
   if (typeof bgBurst === 'function') bgBurst(32, '#ffd166');
 }
 
+
+/* ===== v9.9: CARTÃO PARTILHÁVEL (WHATSAPP / INSTAGRAM) & RESUMO MENSAL ===== */
+let _lastVicShare = null;
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function loadShareImage(src) {
+  return new Promise(resolve => {
+    if (!src) return resolve(null);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+}
+
+async function generateAndShareCard(opts) {
+  toast('📸 A gerar cartão...');
+  const W = 720, H = 900;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const isMid = P.theme === 'midina';
+  const acc = P.accentHex || '#39ff88';
+
+  // Fundo gradiente dark-RPG
+  const bg = ctx.createRadialGradient(W * 0.5, 160, 40, W * 0.5, H * 0.5, 680);
+  bg.addColorStop(0, isMid ? '#0d2645' : '#0d3320');
+  bg.addColorStop(1, isMid ? '#040b16' : '#04100a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Grelha subtil
+  ctx.strokeStyle = isMid ? 'rgba(56,189,248,0.06)' : 'rgba(57,255,136,0.06)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // Moldura externa
+  drawRoundRect(ctx, 24, 24, W - 48, H - 48, 28);
+  ctx.strokeStyle = acc;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Cabeçalho
+  ctx.fillStyle = acc;
+  ctx.font = 'bold 30px "Chakra Petch", sans-serif';
+  ctx.fillText('GYM RPG', 54, 78);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 18px Inter, sans-serif';
+  ctx.fillText(opts.kicker || 'O DESPERTAR DO TITÃ', 202, 76);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#ffd166';
+  ctx.font = 'bold 20px "Chakra Petch", sans-serif';
+  ctx.fillText(opts.dateTxt || fd(td()), W - 54, 76);
+  ctx.textAlign = 'left';
+
+  // Avatar à esquerda + Info à direita
+  const avX = 54, avY = 112, avW = 240, avH = 340;
+  drawRoundRect(ctx, avX, avY, avW, avH, 20);
+  ctx.fillStyle = isMid ? '#0d1b2a' : '#14251d';
+  ctx.fill();
+  const avImg = await loadShareImage(asrc('frente', opts.lv || 1));
+  if (avImg) {
+    ctx.save();
+    drawRoundRect(ctx, avX, avY, avW, avH, 20);
+    ctx.clip();
+    const scale = Math.max(avW / avImg.width, avH / avImg.height);
+    const dw = avImg.width * scale, dh = avImg.height * scale;
+    ctx.drawImage(avImg, avX + (avW - dw) / 2, avY + (avH - dh) * 0.2, dw, dh);
+    ctx.restore();
+  }
+  drawRoundRect(ctx, avX, avY, avW, avH, 20);
+  ctx.strokeStyle = acc;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Coluna direita (Hero info)
+  const rx = 322;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 38px "Chakra Petch", sans-serif';
+  ctx.fillText(String(opts.name || DUO.me || P.defaultName).slice(0, 16), rx, 162);
+
+  ctx.fillStyle = acc;
+  ctx.font = 'bold 26px "Chakra Petch", sans-serif';
+  ctx.fillText(`NÍVEL ${opts.lv || 1}  ·  FASE ${fase(opts.lv || 1)}/10`, rx, 204);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 20px Inter, sans-serif';
+  ctx.fillText(String(opts.rank || ''), rx, 238);
+
+  if (opts.title) {
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 19px "Chakra Petch", sans-serif';
+    ctx.fillText(`👑 ${opts.title}`, rx, 274);
+  }
+
+  // Banner principal do evento
+  drawRoundRect(ctx, rx, 306, W - rx - 54, 146, 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 15px Inter, sans-serif';
+  ctx.fillText((opts.bannerLbl || 'DESTAQUE').toUpperCase(), rx + 20, 340);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px "Chakra Petch", sans-serif';
+  ctx.fillText(String(opts.bannerTitle || '').slice(0, 22), rx + 20, 382);
+  ctx.fillStyle = acc;
+  ctx.font = 'bold 22px "Chakra Petch", sans-serif';
+  ctx.fillText(String(opts.bannerSub || '').slice(0, 28), rx + 20, 422);
+
+  // Grelha de 4 métricas em baixo
+  const stats = (opts.stats || []).slice(0, 4);
+  const bw = (W - 108 - 20) / 2, bh = 128;
+  stats.forEach((st, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const bx = 54 + col * (bw + 20), by = 486 + row * (bh + 18);
+    drawRoundRect(ctx, bx, by, bw, bh, 18);
+    ctx.fillStyle = 'rgba(4, 15, 10, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 15px Inter, sans-serif';
+    ctx.fillText(String(st.lbl || '').toUpperCase(), bx + 20, by + 38);
+    ctx.fillStyle = st.gold ? '#ffd166' : acc;
+    ctx.font = 'bold 34px "Chakra Petch", sans-serif';
+    ctx.fillText(String(st.val || '—').slice(0, 16), bx + 20, by + 84);
+    if (st.sub) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '500 15px Inter, sans-serif';
+      ctx.fillText(String(st.sub).slice(0, 28), bx + 20, by + 110);
+    }
+  });
+
+  // Rodapé
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 16px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(opts.footer || 'GYM RPG · Treina, Evolui, Domina', W / 2, H - 52);
+
+  try {
+    const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('Falha ao gerar imagem');
+    const fileName = `gym-rpg-${slugify(opts.name || 'heroi')}-${td()}.png`;
+    const file = new File([blob], fileName, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'GYM RPG', text: opts.shareText || 'GYM RPG · O meu progresso!' });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    toast('📸 Cartão guardado nas transferências! Pronto a partilhar.');
+  } catch (e) {
+    if (e && e.name !== 'AbortError') toast('Não foi possível partilhar a imagem.');
+  }
+}
+
+function shareHeroCard() {
+  const s = S();
+  const cards = getHeroShowcaseCards(s);
+  const topLift = cards.slice().sort((a, b) => (b.rm || 0) - (a.rm || 0))[0];
+  generateAndShareCard({
+    kicker: 'PERFIL DO HERÓI',
+    name: DUO.me || P.defaultName,
+    lv: s.lv,
+    rank: s.t,
+    title: D.p.title || '',
+    bannerLbl: 'Consistência & Força',
+    bannerTitle: `🔥 Streak ${s.stk} dias`,
+    bannerSub: topLift && topLift.rm ? `${topLift.name}: ${fm(topLift.rm)} kg (1RM)` : `${s.n} treinos concluídos`,
+    stats: [
+      { lbl: 'Treinos Totais', val: fx(s.n), sub: `${Math.round(s.vol / 1000)} t levantadas` },
+      { lbl: 'XP Total', val: fx(s.xp), sub: `Fase ${fase(s.lv)}/10`, gold: true },
+      { lbl: 'Corrida este Mês', val: `${fm(s.monthStats.km)} km`, sub: `${s.monthStats.tr} treinos no mês` },
+      { lbl: 'Conquistas', val: `${B.filter(b => D.u[b.id]).length}/${B.length}`, sub: s.racesMeta.count ? `${s.racesMeta.count} provas oficiais` : 'Em evolução', gold: true }
+    ],
+    shareText: `⚔️ ${DUO.me || P.defaultName} · Nível ${s.lv} (${s.t}) no GYM RPG!`
+  });
+}
+
+function shareLastVictoryCard() {
+  if (!_lastVicShare) return;
+  generateAndShareCard(_lastVicShare);
+}
+
 function showVictoryModal(info) {
   const {
     kind, title, sub, stat1Lbl, stat1Val, stat1Cmp, xpGain, xpNote,
@@ -3718,11 +3966,30 @@ function showVictoryModal(info) {
     ${extrasHtml}
 
     <div class="row mt3">
+      <button class="g btn-sm" onclick="shareLastVictoryCard()" title="Partilhar imagem">📸</button>
       ${bossAfter && bossAfter.hp === 0 ? `<button class="b btn-sm f1" onclick="closeVicModal(true)">🎁 Ir para a Arena</button>` : ''}
       <button class="${bossAfter && bossAfter.hp === 0 ? 'g' : 'b'} btn-sm f1" onclick="closeVicModal(false)">${rankUp ? '⚡ Ver Despertar de Fase!' : 'Continuar'}</button>
     </div>
   </div>`;
 
+  _lastVicShare = {
+    kicker: kind === 'race' ? 'PROVA OFICIAL CONCLUÍDA' : 'TREINO CONCLUÍDO',
+    dateTxt: sub || fd(td()),
+    name: DUO.me || P.defaultName,
+    lv: s1.lv,
+    rank: s1.t,
+    title: D.p.title || '',
+    bannerLbl: kind === 'race' ? 'Prova Oficial' : 'Sessão Concluída',
+    bannerTitle: title,
+    bannerSub: `+${fx(xpGain)} XP${prs && prs.length ? ' · 🏅 PR!' : ''}`,
+    stats: [
+      { lbl: stat1Lbl, val: stat1Val, sub: stat1Cmp ? stat1Cmp.txt : '' },
+      { lbl: 'XP Ganho', val: `+${fx(xpGain)}`, sub: xpNote || `Nível ${s1.lv}`, gold: true },
+      { lbl: 'Dano no Boss', val: bossDmg > 0 ? `−${fx(bossDmg)} HP` : '—', sub: bossAfter ? bossAfter.name : 'Sem boss ativo' },
+      { lbl: 'Streak', val: `🔥 ${s1.stk}d`, sub: `${s1.n} treinos totais`, gold: s1.stk >= STK_META }
+    ],
+    shareText: `⚔️ ${title} concluído (+${fx(xpGain)} XP) no GYM RPG!`
+  };
   if (rankUp) {
     _pendingAwaken = { oldFase: fase(s0.lv), newFase: fase(s1.lv), oldRank: s0.t, newRank: s1.t, lv: s1.lv };
   }
@@ -4539,20 +4806,23 @@ function getAllExercises() {
 
 function vG0() {
   const allEx = getAllExercises();
-  if (exChart !== '__MAIN__' && !allEx.some(x => nz(x) === nz(exChart))) exChart = '__MAIN__';
+  if (exChart !== '__MAIN__' && exChart !== '__RUN__' && !allEx.some(x => nz(x) === nz(exChart))) exChart = '__MAIN__';
   return `<div class="g3">${[[90, '3 meses'], [365, '1 ano'], [0, 'Tudo']].map(([r, n]) => `<button class="day-btn ${rng === r ? 'b' : 'g'}" onclick="rng=${r};R()">${n}</button>`).join('')}</div>
   <div class="c">
     <div class="row-between mb2 row-wrap">
-      <b class="t-xs t-acc">📈 Evolução por exercício</b>
-      <select id="exChartSel" class="i i-sm" style="max-width:240px" onchange="exChart=this.value;R()">
-        <option value="__MAIN__" ${exChart === '__MAIN__' ? 'selected' : ''}>${P.customPlans ? '⭐ 4 Exercícios do Herói (1RM)' : '⭐ 4 Levantamentos Principais (1RM)'}</option>
+      <div class="row" style="gap:5px">
+        <button class="btn-xs ${exChart !== '__RUN__' ? 'b' : 'g'}" onclick="exChart='__MAIN__';R()">🏋️ Força</button>
+        <button class="btn-xs ${exChart === '__RUN__' ? 'b' : 'g'}" onclick="exChart='__RUN__';R()">🏃 Corrida</button>
+      </div>
+      ${exChart !== '__RUN__' ? `<select id="exChartSel" class="i i-sm" style="max-width:210px" onchange="exChart=this.value;R()">
+        <option value="__MAIN__" ${exChart === '__MAIN__' ? 'selected' : ''}>${P.customPlans ? '⭐ 4 do Herói (1RM)' : '⭐ 4 Principais (1RM)'}</option>
         <optgroup label="Exercícios individuais">
           ${allEx.map(n => `<option value="${esc(n)}" ${nz(exChart) === nz(n) ? 'selected' : ''}>${esc(n)}</option>`).join('')}
         </optgroup>
-      </select>
+      </select>` : `<span class="t-xxs t-dim">Últimos 6 meses</span>`}
     </div>
-    <div id="exChartSub" class="t-xxs t-dim mb2">${exChart === '__MAIN__' ? 'Curva de 1RM estimado por sessão (kg)' : ''}</div>
-    <div class="chart-box">${D.ss.length ? '<canvas id="cv"></canvas>' : '<p class="t-mut t-xs">Guarda treinos ou importa o histórico para ver a evolução.</p>'}</div>
+    <div id="exChartSub" class="t-xxs t-dim mb2">${exChart === '__MAIN__' ? 'Curva de 1RM estimado por sessão (kg)' : exChart === '__RUN__' ? 'Quilómetros por mês e ritmo médio (min/km)' : ''}</div>
+    <div class="chart-box">${D.ss.length || (D.races && D.races.length) ? '<canvas id="cv"></canvas>' : '<p class="t-mut t-xs">Guarda treinos ou importa o histórico para ver a evolução.</p>'}</div>
   </div>`;
 }
 
@@ -4586,6 +4856,43 @@ function dc() {
   }
   const ax = { ticks: { color: '#a1a1aa', maxTicksLimit: 6 }, grid: { color: 'rgba(255,255,255,.08)' } };
   const cutoff = rng ? Date.now() - rng * 864e5 : 0;
+
+  if (exChart === '__RUN__') {
+    const months = [];
+    const now = new Date(); now.setDate(1);
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      months.push({ ym, lbl: MES[d.getMonth()].slice(0, 3), km: 0, sec: 0 });
+    }
+    const mMap = Object.fromEntries(months.map(m => [m.ym, m]));
+    getRunsList('all', '').forEach(r => {
+      const m = r.d ? mMap[r.d.slice(0, 7)] : null;
+      if (m) { m.km += (+r.km || 0); m.sec += (+r.sec || 0); }
+    });
+    const totKm = months.reduce((a, m) => a + m.km, 0);
+    const totSec = months.reduce((a, m) => a + m.sec, 0);
+    if (sub) sub.innerHTML = `Total 6 meses: <b class="t-acc num">${fm(totKm)} km</b> · Pace médio: <b class="t-gold num">${fmtPace(totKm, totSec)}</b>`;
+    ch = new Chart(cv, {
+      data: {
+        labels: months.map(m => m.lbl),
+        datasets: [
+          { type: 'bar', label: 'Km/mês', data: months.map(m => +(m.km.toFixed(1))), backgroundColor: `rgba(${P.accentRgb}, 0.45)`, borderColor: P.accentHex, borderWidth: 1.5, borderRadius: 6, yAxisID: 'y' },
+          { type: 'line', label: 'Pace (min/km)', data: months.map(m => (m.km > 0 && m.sec > 0) ? +(m.sec / 60 / m.km).toFixed(2) : null), borderColor: '#ffd166', backgroundColor: '#ffd166', tension: 0.3, spanGaps: true, pointRadius: 3.5, yAxisID: 'y1' }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        scales: {
+          x: ax,
+          y: { ...ax, position: 'left', beginAtZero: true },
+          y1: { position: 'right', reverse: true, grid: { drawOnChartArea: false }, ticks: { color: '#ffd166', maxTicksLimit: 5, callback: v => `${Math.floor(v)}'${String(Math.round((v % 1) * 60)).padStart(2, '0')}"` } }
+        },
+        plugins: { legend: { labels: { color: '#e4e4e7' } } }
+      }
+    });
+    return;
+  }
 
   if (exChart === '__MAIN__') {
     const s = S(), col = [P.accentHex, '#a855f7', '#f5d90a', '#ff6bd6'];
@@ -5092,7 +5399,7 @@ function vR() {
   const bt = (m, t) => `<button class="${RV.m === m ? 'b' : 'g'} btn-xs" onclick="RV.m='${m}';RV.o=0;R()">${t}</button>`;
 
   return `<div class="c">
-    <div class="row">${bt('w', 'Semana')}${bt('m', 'Mês')}</div>
+    <div class="row-between"><div class="row">${bt('w', 'Semana')}${bt('m', 'Mês')}</div>${RV.m === 'm' ? `<button class="g btn-xs" onclick="openMonthlyWrapModal('${dstr(a).slice(0, 7)}')">✨ Cartão do Mês</button>` : ''}</div>
     <div class="row-between mt2">
       <button class="g btn-xs btn-sq" onclick="RV.o--;R()">◀</button>
       <b class="t-acc">${title}${RV.o === 0 ? ' · atual' : ''}</b>
@@ -5115,6 +5422,63 @@ function vR() {
     <b class="t-acc">⚖️ Peso</b>
     <div class="mt1 num">${f2(w0)} → ${f2(w1)} kg <span class="t-xxs ${w1 > w0 ? 't-red' : w1 < w0 ? 't-soft' : 't-mut'}">${w1 === w0 ? 'sem alteração' : (w1 > w0 ? '+' : '−') + fm(Math.abs(Math.round((w1 - w0) * 10) / 10)) + ' kg'}</span></div>
   </div>` : '<div class="c t-xs t-mut">Sem treinos neste período.</div>');
+}
+
+
+function openMonthlyWrapModal(ym) {
+  const targetYM = ym || getPrevYM(td().slice(0, 7));
+  const mIdx = Math.max(0, (+targetYM.slice(5, 7) || 1) - 1);
+  const mName = `${MES[mIdx] || 'Mês'} ${targetYM.slice(0, 4)}`;
+  const s = S();
+  const ss = D.ss.filter(x => x && x.d && x.d.slice(0, 7) === targetYM);
+  const races = (D.races || []).filter(r => r && +r.sec > 0 && r.d && r.d.slice(0, 7) === targetYM);
+  const volKg = ss.reduce((a, x) => a + x.ex.reduce((u, e) => u + volE(e, swt(x)), 0), 0);
+  const volT = Math.round((volKg / 1000) * 10) / 10;
+  const runKm = Math.round((ss.reduce((a, x) => a + getSessionRunKm(x), 0) + races.reduce((a, r) => a + (+r.km || 0), 0)) * 10) / 10;
+  const prs = ss.reduce((a, x) => a + (((s.sx.get(x) || {}).prCount) || 0), 0);
+  const xpTot = ss.reduce((a, x) => a + (((s.sx.get(x) || {}).x) || 0), 0) + races.reduce((a, r) => a + (((s.racesMeta && s.racesMeta.map.get(r)) || {}).xp || 0), 0);
+  const bosses = (DUO.trophies || []).filter(t => t && t.d && t.d.slice(0, 7) === targetYM).length;
+
+  const old = $('#wrapModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'wrapModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:400px">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-gold fw-b">✨ Resumo do Mês</div>
+        <div class="t-lg fw-b hud-font">${esc(mName)}</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('wrapModal').remove()">✕</button>
+    </div>
+    <div class="g2 tc">
+      <div class="subbox"><div class="t-xxs t-dim">🏋️ Treinos</div><div class="t-xl fw-b t-acc hud-font num mt1">${ss.length + races.length}</div></div>
+      <div class="subbox"><div class="t-xxs t-dim">🪨 Levantado</div><div class="t-xl fw-b t-soft hud-font num mt1">${fm(volT)} t</div></div>
+      <div class="subbox"><div class="t-xxs t-dim">🏃 Corrida</div><div class="t-xl fw-b t-acc hud-font num mt1">${fm(runKm)} km</div></div>
+      <div class="subbox"><div class="t-xxs t-dim">🏅 PRs / Bosses</div><div class="t-xl fw-b t-gold hud-font num mt1">${prs} · ${bosses}🐉</div></div>
+    </div>
+    <div class="subbox row-between t-xs"><span class="t-dim">⚡ XP conquistado no mês</span><b class="t-gold hud-font num">+${fx(xpTot)} XP</b></div>
+    <div class="row mt1">
+      <button class="g btn-sm f1" onclick="generateAndShareCard({kicker:'RESUMO DE ${jsEsc(mName.toUpperCase())}',dateTxt:'${jsEsc(mName)}',name:DUO.me||P.defaultName,lv:${s.lv},rank:'${jsEsc(s.t)}',title:'${jsEsc(D.p.title || '')}',bannerLbl:'Balanço Mensal',bannerTitle:'${ss.length + races.length} Treinos Concluídos',bannerSub:'+${fx(xpTot)} XP conquistados',stats:[{lbl:'Toneladas',val:'${fm(volT)} t',sub:'Volume total'},{lbl:'Corrida',val:'${fm(runKm)} km',sub:'${races.length} provas oficiais',gold:true},{lbl:'Recordes PR',val:'${prs}',sub:'Novas marcas'},{lbl:'Bosses Abatidos',val:'${bosses}',sub:'Arena de Casal',gold:true}],shareText:'✨ O meu resumo de ${jsEsc(mName)} no GYM RPG!'})">📸 Partilhar</button>
+      <button class="b btn-sm f1" onclick="document.getElementById('wrapModal').remove()">Continuar</button>
+    </div>
+  </div>`;
+  document.body.append(o);
+}
+
+function chkMonthlyWrap() {
+  if (!D.ss.length) return;
+  const curYM = td().slice(0, 7);
+  if (D.lastWrapYM === curYM) return;
+  const prevYM = getPrevYM(curYM);
+  const hadPrev = D.ss.some(x => x && x.d && x.d.slice(0, 7) === prevYM);
+  D.lastWrapYM = curYM;
+  saveLocal();
+  if (hadPrev && new Date().getDate() <= 5) {
+    setTimeout(() => openMonthlyWrapModal(prevYM), 1100);
+  }
 }
 
 function rvChk() {
@@ -5228,7 +5592,42 @@ function initAppBg() {
   const isMob = window.innerWidth < 640;
   const count = Math.min(isMob ? 20 : 34, Math.floor((window.innerWidth * window.innerHeight) / 28000));
   for (let i = 0; i < count; i++) BG.pts.push({ x: Math.random() * BG.w, y: Math.random() * BG.h, vx: (Math.random() - 0.5) * 0.38, vy: -(Math.random() * 0.45 + 0.18), r: Math.random() * 1.9 + 0.9 });
-  requestAnimationFrame(renderAppBg);
+  BG.raf = null;
+  drawStaticAppBg();
+  syncCanvasLoops();
+}
+function drawStaticAppBg() {
+  const { ctx, w, h, mode } = BG;
+  if (!ctx || !w || !h) return;
+  const isMid = P.theme === 'midina';
+  const pal = mode === 'atrophy' ? { bg1: '#1f070c', bg2: '#080204' }
+            : mode === 'deload'  ? { bg1: '#1c1808', bg2: '#080703' }
+            : mode === 'streak'  ? { bg1: isMid ? '#0b1e36' : '#0b2e1b', bg2: isMid ? '#030914' : '#030e08' }
+            :                      { bg1: isMid ? '#08182b' : '#092316', bg2: isMid ? '#030812' : '#030d08' };
+  const grad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.5, Math.max(w, h));
+  grad.addColorStop(0, pal.bg1); grad.addColorStop(1, pal.bg2);
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
+}
+function stopAppBg() {
+  if (BG.raf) { cancelAnimationFrame(BG.raf); BG.raf = null; }
+  drawStaticAppBg();
+}
+function startAppBg() {
+  if (ECO || document.hidden || V === 't') { stopAppBg(); return; }
+  if (!BG.raf) BG.raf = requestAnimationFrame(renderAppBg);
+}
+function stopHeroAura() {
+  if (HA.raf) { cancelAnimationFrame(HA.raf); HA.raf = null; }
+  if (HA.ctx) HA.ctx.clearRect(0, 0, HA.w, HA.h);
+}
+function startHeroAura() {
+  if (ECO || document.hidden || V !== 'h') { stopHeroAura(); return; }
+  if (!HA.raf) HA.raf = requestAnimationFrame(renderHeroAura);
+}
+function syncCanvasLoops() {
+  if (ECO || document.hidden) { stopAppBg(); stopHeroAura(); stopBossCanvas(); return; }
+  if (V === 't') stopAppBg(); else startAppBg();
+  if (V === 'h') startHeroAura(); else stopHeroAura();
 }
 function bgPulse(x, y) { BG.pulses.push({ x: x ?? BG.w / 2, y: y ?? BG.h / 2, r: 6, a: 0.48 }); }
 function bgBurst(count, col) {
@@ -5255,9 +5654,10 @@ function hasOpenModal() {
   return !!document.querySelector('.modal-bg');
 }
 function renderAppBg(ts) {
-  requestAnimationFrame(renderAppBg);
-  if (document.hidden || hasOpenModal()) return;
-  if (ts - BG.lastFrame < 45) return; // ~22 FPS leve e fluido
+  if (ECO || document.hidden || V === 't') { BG.raf = null; drawStaticAppBg(); return; }
+  BG.raf = requestAnimationFrame(renderAppBg);
+  if (hasOpenModal()) return;
+  if (ts - BG.lastFrame < 70) return; // ~14 FPS ultra-leve em bateria
   BG.lastFrame = ts;
 
   const { ctx, w, h, pts, pulses, ptr, mode } = BG;
@@ -5368,11 +5768,12 @@ function bindHeroCanvas() {
   cv.addEventListener('pointerup', () => { HA.ptr.down = false; });
   cv.addEventListener('pointerleave', () => { HA.ptr.x = -999; HA.ptr.y = -999; HA.ptr.down = false; });
 }
-function initHeroAura() { if (HA.running) return; HA.running = true; requestAnimationFrame(renderHeroAura); }
+function initHeroAura() { HA.running = true; syncCanvasLoops(); }
 function renderHeroAura(ts) {
-  requestAnimationFrame(renderHeroAura);
-  if (document.hidden || V !== 'h' || hasOpenModal()) return;
-  if (ts - HA.lastFrame < 42) return; // ~24 FPS suave
+  if (ECO || document.hidden || V !== 'h') { HA.raf = null; return; }
+  HA.raf = requestAnimationFrame(renderHeroAura);
+  if (hasOpenModal()) return;
+  if (ts - HA.lastFrame < 52) return; // ~19 FPS suave e económico
   HA.lastFrame = ts;
   HA.tick++;
   bindHeroCanvas();
@@ -6978,7 +7379,7 @@ function renderFeedRxHTML(scope, e) {
     const cnt = names.length;
     const on = !!map[myKey];
     const tip = cnt ? names.join(', ') : `Reagir com ${ico}`;
-    return `<button type="button" class="feed-rx-btn ${on ? 'on' : ''}" title="${esc(tip)}" onclick="event.stopPropagation();toggleFeedReaction('${scope}',${+e.ts},'${k}')">${ico}${cnt ? ` <span class="num">${cnt}</span>` : ''}</button>`;
+    return `<button type="button" class="feed-rx-btn ${on ? 'on' : ''}" data-rx="${scope}_${+e.ts}_${k}" title="${esc(tip)}" onclick="event.stopPropagation();toggleFeedReaction('${scope}',${+e.ts},'${k}')">${ico}${cnt ? ` <span class="num">${cnt}</span>` : ''}</button>`;
   }).join('')}</div>`;
 }
 
@@ -7018,6 +7419,8 @@ function toggleFeedReaction(scope, evTs, rxKey) {
   req.then(() => bumpRoomRev(base)).catch(() => {});
 
   if (adding) {
+    const popEl = document.querySelector(`[data-rx="${scope}_${+evTs}_${rxKey}"]`);
+    if (popEl) { popEl.classList.add('rx-pop'); setTimeout(() => popEl.classList.remove('rx-pop'), 360); }
     const emo = (FEED_RX.find(([k]) => k === rxKey) || ['', '🔥'])[1];
     const lbl = ev.day ? `ao teu treino ${ev.day}` : 'à tua atividade';
     if (!isLg && ev.who && ev.who !== myName) {
@@ -7489,9 +7892,10 @@ async function duoPoll(force) {
   } catch (e) {}
 }
 setInterval(() => {
+  if (document.hidden) return;
   if (V === 'a' && arenaTab === 'couple') duoPoll(false);
-  else if (Date.now() - _duoLastCheckTs >= 60000) duoPoll(false);
-}, 15000);
+  else if (Date.now() - _duoLastCheckTs >= 90000) duoPoll(false);
+}, 25000);
 
 /* Apostas da Semana */
 function getBetData() {
@@ -7736,6 +8140,7 @@ async function resolveFirstMedia(cacheKey, candidates) {
 }
 
 function attachArenaVideo(vid, img, rawSrc, isBoss) {
+  if (ECO) { vid.style.display = 'none'; if (img && img.src) img.style.display = 'block'; return; }
   const syncUrl = getCachedVideoSync(rawSrc);
   const apply = u => {
     if (!document.body.contains(vid)) return;
@@ -7844,6 +8249,7 @@ function startBossCanvas(tier, enraged, dead) {
   stopBossCanvas();
   _bossEnraged = !!enraged;
   _bossDead = !!dead;
+  if (ECO) return;
   const cv = $('#arBossCanvas'); if (!cv) return;
   const ctx = cv.getContext('2d'), st = getTierStyle(tier);
   cv.width = cv.clientWidth || 320; cv.height = cv.clientHeight || 400;
@@ -7855,9 +8261,12 @@ function startBossCanvas(tier, enraged, dead) {
     vx: (Math.random() - 0.5) * 0.65 * st.speed,
     a: 0.25 + Math.random() * 0.7
   }));
-  function tick() {
+  let _bLast = 0;
+  function tick(ts) {
+    if (ECO || V !== 'a') { _bossAnimId = null; return; }
     _bossAnimId = requestAnimationFrame(tick);
-    if (document.hidden || V !== 'a') return;
+    if (document.hidden || (ts - _bLast) < 55) return;
+    _bLast = ts;
     ctx.clearRect(0, 0, cv.width, cv.height);
     const mult = _bossDead ? 0.42 : (_bossEnraged ? 1.65 : 1);
     for (let i = 0; i < pts.length; i++) {
@@ -8916,6 +9325,7 @@ function startMegaBossCanvas(col, enraged, dead) {
   if (_mbAnimId) { cancelAnimationFrame(_mbAnimId); _mbAnimId = null; }
   _mbDead = !!dead;
   _mbEnraged = !!enraged;
+  if (ECO) return;
   const cv = $('#mbCanvas');
   if (!cv) return;
   const ctx = cv.getContext('2d');
@@ -8929,9 +9339,12 @@ function startMegaBossCanvas(col, enraged, dead) {
     vx: (Math.random() - 0.5) * 0.65,
     a: 0.25 + Math.random() * 0.7
   }));
-  function tick() {
+  let _mLast = 0;
+  function tick(ts) {
+    if (ECO || V !== 'a' || arenaTab !== 'league' || lgSub !== 'raid') { _mbAnimId = null; return; }
     _mbAnimId = requestAnimationFrame(tick);
-    if (document.hidden || V !== 'a' || arenaTab !== 'league') return;
+    if (document.hidden || (ts - _mLast) < 55) return;
+    _mLast = ts;
     ctx.clearRect(0, 0, cv.width, cv.height);
     const mult = _mbDead ? 0.38 : (_mbEnraged ? 1.65 : 1);
     for (let i = 0; i < pts.length; i++) {
@@ -9561,6 +9974,27 @@ function vLeagueSubTabs() {
   </div>`;
 }
 
+function renderLeaguePodiumHTML(rows) {
+  if (!rows || rows.length < 2) return '';
+  if (!(rows[0][lgMetric] > 0)) return '';
+  const top3 = rows.slice(0, 3);
+  const slots = top3.length >= 3
+    ? [{ r: top3[1], pos: 2, cls: 'pod-2', medal: '🥈', sz: 44 },
+       { r: top3[0], pos: 1, cls: 'pod-1', medal: '👑', sz: 54 },
+       { r: top3[2], pos: 3, cls: 'pod-3', medal: '🥉', sz: 42 }]
+    : [{ r: top3[0], pos: 1, cls: 'pod-1', medal: '👑', sz: 54 },
+       { r: top3[1], pos: 2, cls: 'pod-2', medal: '🥈', sz: 44 }];
+  return `<div class="lg-podium-wrap">
+    ${slots.map(s => `<button type="button" class="lg-pod-slot ${s.cls} ${s.r.isMe ? 'me' : ''}" onclick="openVisitHeroModal('league','${jsEsc(s.r.slug)}')">
+      <div class="lg-pod-medal">${s.medal}</div>
+      ${renderMiniAvatarHTML(s.r.gender, s.r.lv, s.sz)}
+      <div class="lg-pod-name trunc">${esc(s.r.name)}</div>
+      <div class="lg-pod-val hud-font num">${fmtLgVal(s.r, lgMetric)}</div>
+      <div class="lg-pod-base">${s.pos}º</div>
+    </button>`).join('')}
+  </div>`;
+}
+
 function vLeagueRestHTML() {
   if (lgSub === 'raid') {
     const mbSt = computeMegaBossState(S());
@@ -9664,8 +10098,9 @@ function vLeagueRestHTML() {
   <div class="c col">
     <div class="row-between">
       <b class="t-acc">🥇 Ranking Individual</b>
-      <span class="t-xxs t-dim">Toca num nome para ver o Herói 👁️</span>
+      <span class="t-xxs t-dim">Toca para ver o Herói 👁️</span>
     </div>
+    ${renderLeaguePodiumHTML(rows)}
     ${rows.length ? rows.map((r, idx) => {
       const pct = Math.min(100, Math.round(((r[lgMetric] || 0) / maxVal) * 100));
       return `<button type="button" class="lg-rank-row lg-rank-btn ${r.isMe ? 'lg-me' : ''} ${idx === 0 && r[lgMetric] > 0 ? 'lg-p1' : ''}" onclick="openVisitHeroModal('league','${jsEsc(r.slug)}')">
@@ -10863,6 +11298,7 @@ function vDados() {
     </div>
 
     ${vRestSoundCfg()}
+  ${vEcoModeCfg()}
     ${hasCoupleRoom() ? vLootCfg() : ''}
 
     <div class="c col">
@@ -10926,6 +11362,7 @@ function vDados() {
   ${vHowItWorksCard()}
 
   ${vRestSoundCfg()}
+  ${vEcoModeCfg()}
   ${vLootCfg()}
 
   <div class="c col">
@@ -11578,8 +12015,16 @@ function R() {
   renderBnav();
 
   const views = { h: vHero, t: vTreino, a: vArena, p: vProgresso, d: vDados };
+  const mainEl = $('#m');
   try {
-    $('#m').innerHTML = (views[V] || vHero)();
+    mainEl.innerHTML = (views[V] || vHero)();
+    if (V !== _prevV) {
+      _prevV = V;
+      mainEl.classList.remove('view-anim');
+      void mainEl.offsetWidth;
+      mainEl.classList.add('view-anim');
+    }
+    syncCanvasLoops();
     if (V === 'h') ap();
     if (V === 'a') mountArena();
     if (V === 't' && subT === 'log') { pm0 = pmul(); upd(); }
@@ -11629,6 +12074,7 @@ function boot() {
     onOpen();
     bkChk();
     rvChk();
+    chkMonthlyWrap();
     setTimeout(chkUpdateNotice, 450);
     cloudInit();
     duoPoll(true);
@@ -11657,10 +12103,18 @@ function boot() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(_visSyncT);
+      stopAppBg();
+      stopHeroAura();
+      document.querySelectorAll('video').forEach(v => { try { v.pause(); } catch (e) {} });
       flushDraftNow();
       flushFbKeepalive();
     } else {
       onOpen();
+      syncCanvasLoops();
+      if (!ECO) {
+        if (V === 'h' && face === 'video' && !scanMode) { const iv = $('#iV'); if (iv && iv.src) iv.play().catch(() => {}); }
+        if (V === 'a') document.querySelectorAll('video').forEach(v => { if (v.style.display !== 'none' && !(v.id === 'arBossVid' && _bossDead) && !(v.id === 'mbVid' && _mbDead)) v.play().catch(() => {}); });
+      }
       if (restEnd > 0) { checkRestTick(); if (restSec > 0) reqWakeLock(); }
       clearTimeout(_visSyncT);
       // Aguarda 1,2s para o Wi-Fi/4G/5G acordar depois de desbloquear o ecrã (evita falhas falsas durante o treino)
