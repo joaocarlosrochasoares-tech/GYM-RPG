@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.7 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.8 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,17 +19,16 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.7';
+const APP_VER = 'v9.8';
 const APP_CHANGELOG = {
   ver: APP_VER,
-  date: '26/12/2026',
-  title: 'Liga em Sub-abas, Mini-Avatares & Duelos com XP',
+  date: '28/12/2026',
+  title: 'Remo no Cardio, Timer Fiável & Sync sem Falhas',
   items: [
-    '🗂️ Liga Organizada em 3 Sub-abas (🐉 Raid · 🏆 Ranking · 🔔 Feed): menos scroll no telemóvel e acesso direto ao que interessa.',
-    '🖼️ Mini-Avatares no Ranking e Duelos 1v1: vê a foto da fase atual de cada amigo diretamente na tabela.',
-    '🏁 Cabo de Guerra Congelado no Fim de Semana: Sábado e Domingo mantêm o resultado final (ex.: 51%–49%) visível com selo FINAL até Segunda-feira.',
-    '⚔️ Duelos 1v1 com Registo V–D e Bónus de XP: +100 XP por vitória e +30 XP de honra (2+ treinos), com histórico visível no perfil do Herói.',
-    '🚀 Nova Coroa «Maior Evolução» + Marcos de Fase (75%/50%/25%) no Mega-Boss Mensal.'
+    '🚣 Remo adicionado ao Cardio: cálculo justo de XP por tempo e ritmo (8,5 a 15 METs) e integrado no Scanner Muscular.',
+    '⏱️ Temporizador de Descanso reforçado: verifica automaticamente o fim ao desbloquear o telemóvel e envia notificação local se o ecrã estiver bloqueado.',
+    '☁️ Sincronização inteligente no ginásio: aguarda a rede acordar ao desbloquear o telemóvel e repete automaticamente em caso de falha momentânea.',
+    '⚖️ Equilíbrio de Cardio Feminino (×1,55 no Esforço Relativo): aplicado automaticamente a todas as mulheres no jogo.'
   ]
 };
 
@@ -110,8 +109,8 @@ let runOff = 0, runMode = 'm';
 let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '';
 const getDayDate = d => (dvByDay && dvByDay[d]) || td();
 
-const CARDIO_OPTS = ['ESTEIRA', 'BICICLETA', 'ELÍPTICA', 'ESCADAS', 'CORRIDA'];
-const isCardioExtra = n => ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'corrida', 'corrida continua'].includes(nz(n));
+const CARDIO_OPTS = ['ESTEIRA', 'BICICLETA', 'ELÍPTICA', 'ESCADAS', 'CORRIDA', 'REMO'];
+const isCardioExtra = n => ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'corrida', 'corrida continua', 'remo'].includes(nz(n));
 
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const jsEsc = s => esc(String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
@@ -142,7 +141,7 @@ const BW_PCT = {
 const TIME_MIN_EX = new Set([
   'corrida', 'corrida continua', 'cooper', 'marcha',
   'series 400m', 'sprints 100m', 'sprints 80m', 'corrida de 80 m',
-  'cardio (20/30min)', 'esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas'
+  'cardio (20/30min)', 'esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'remo'
 ]);
 const EX_TYPES = {
   weight: { lbl: '🏋️ Peso + Reps',      short: 'Peso × Reps',  ico: '🏋️' },
@@ -316,7 +315,8 @@ const CD = {
   'passadeira': ['km (opcional)', 'mm:ss (ex: 25:30)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
   'bicicleta': ['km (opcional)', 'mm:ss (ex: 30:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
   'eliptica': ['km (opcional)', 'mm:ss (ex: 20:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
-  'escadas': ['nível (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmtMin(r)} (nv ${fm(w)})` : `${fmtMin(r)}`]
+  'escadas': ['nível (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmtMin(r)} (nv ${fm(w)})` : `${fmtMin(r)}`],
+  'remo': ['km (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`]
 };
 const cd = n => {
   const z = nz(n);
@@ -421,6 +421,7 @@ function cardioMet(n, w, r) {
   if (n === 'bicicleta') return spd <= 0 ? 7.5 : Math.min(14, Math.max(3.5, spd * 0.38));
   if (n === 'eliptica') return spd <= 0 ? 8.5 : Math.min(14, Math.max(4.5, 3 + spd * 0.7));
   if (n === 'escadas') return val <= 0 ? 9 : Math.min(15, Math.max(5.5, 4.5 + val * 0.7));
+  if (n === 'remo') return spd <= 0 ? 8.5 : Math.min(15, Math.max(5.5, 2.5 + spd * 0.65));
   return 0;
 }
 const bossMult = () => (+P.bossMult || (P.isMidina ? 1.35 : 1));
@@ -476,7 +477,7 @@ function xpE(e, kg) {
     if (nm === 'corrida' || nm === 'corrida continua' || nm === 'marcha') {
       return e.s.reduce((a, [w, r]) => a + runPaceXP(+w || 0, +r || 0, kg, nm === 'marcha', true), 0);
     }
-    if (['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'cardio (20/30min)'].includes(nm)) {
+    if (['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'remo', 'cardio (20/30min)'].includes(nm)) {
       return e.s.reduce((a, [w, r]) => {
         const wv = +w || 0, rv = +r || 0;
         if ((nm === 'esteira' || nm === 'passadeira' || nm === 'cardio (20/30min)') && wv > 0) {
@@ -1374,6 +1375,7 @@ const MUSC_MAP = [
   { rx: /elevacao pelvica|hip ?t(h)?rust|extensao de gluteo|cadeira abdut/, p: ['gluteos'], s: ['isquios'] },
   { rx: /panturrilha|saltar corda/, p: ['gemeos'], s: [] },
   { rx: /abdom|crunch|prancha/, p: ['core'], s: [] },
+  { rx: /remo|rower/, p: ['costas', 'quadriceps'], s: ['biceps', 'gluteos', 'core'] },
   { rx: /corrida|cooper|sprint|series 400|marcha|esteira|passadeira|bicicleta|eliptica|escadas|cardio/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
 ];
 const MUSC_CAP = {
@@ -2725,6 +2727,38 @@ function relWakeLock() {
   try { if (_wakeLock) { _wakeLock.release().catch(() => {}); _wakeLock = null; } } catch (e) {}
 }
 
+function fireRestDone() {
+  clearInterval(restTimer);
+  restTimer = null;
+  restEnd = 0;
+  restSec = 0;
+  relWakeLock();
+  playRestBeep();
+  toast('⏱️ Descanso terminado! Próxima série.');
+  try { if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 260]); } catch (e) {}
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    const icon = P.isFriendsApp ? '/GYM-RPG/icon-192.png' : 'icon-192.png';
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then(reg => {
+        if (reg && reg.showNotification) reg.showNotification('⏱️ Descanso terminado!', { body: 'Hora da próxima série! 💪', icon, vibrate: [220, 90, 220] });
+      }).catch(() => {});
+    } else {
+      try { new Notification('⏱️ Descanso terminado!', { body: 'Hora da próxima série! 💪', icon }); } catch (e) {}
+    }
+  }
+  updateRestUI();
+}
+
+function checkRestTick() {
+  if (!restEnd) return;
+  restSec = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
+  if (restSec <= 0) {
+    fireRestDone();
+  } else {
+    updateRestUI();
+  }
+}
+
 function startRest(sec) {
   unlockAudio();
   reqWakeLock();
@@ -2732,19 +2766,7 @@ function startRest(sec) {
   restSec = sec;
   restEnd = Date.now() + sec * 1000;
   updateRestUI();
-  restTimer = setInterval(() => {
-    restSec = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
-    if (restSec <= 0) {
-      clearInterval(restTimer);
-      restTimer = null;
-      restEnd = 0;
-      relWakeLock();
-      playRestBeep();
-      toast('⏱️ Descanso terminado! Próxima série.');
-      try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) {}
-    }
-    updateRestUI();
-  }, 250);
+  restTimer = setInterval(checkRestTick, 250);
 }
 
 function stopRest() {
@@ -2996,7 +3018,7 @@ function upd() {
         const isCustomDist = !!(D.exTypes && D.exTypes[nmL] === 'dist');
         const isRunLike = isCustomDist || ['esteira', 'passadeira', 'corrida', 'corrida continua', 'marcha', 'cooper', 'cardio (20/30min)', 'series 400m'].includes(nmL);
         const paceTxt = (s0 && dist0 > 0 && min0 > 0 && isRunLike) ? ` · ${fmtPace(dist0, min0 * 60)}` : '';
-        const spd = (s0 && dist0 > 0 && min0 > 0 && (isRunLike || ['bicicleta', 'eliptica'].includes(nmL))) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
+        const spd = (s0 && dist0 > 0 && min0 > 0 && (isRunLike || ['bicicleta', 'eliptica', 'remo'].includes(nmL))) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
         const vestTxt = nmL === 'marcha' ? ` · colete +${MARCHA_VEST_KG} kg` : '';
         o.className = 't-xxs tr t-soft num';
         o.textContent = `Cardio · +${fx(cxp)} XP${paceTxt}${spd}${vestTxt}`;
@@ -6417,7 +6439,8 @@ function getMyWeekStats(s) {
   const wkVol = Math.round(wkVolRaw);
   wkKm = Math.round(wkKm * 10) / 10;
   const kg = getLatestWeight() || +D.p.kg || 65;
-  const rel = Math.round((((wkVol + wkCardioEq) / kg) * (+P.relBoost || 1)) * 10) / 10;
+  const strBoost = +P.relBoost || 1, carBoost = +P.cardioRelBoost || (P.isMidina ? 1.55 : 1);
+  const rel = Math.round(((wkVol / kg) * strBoost + (wkCardioEq / kg) * carBoost) * 10) / 10;
   return { wk, wkTrades: duelSS.length, wkAllTrades, wkVol, wkXP, wkKm, kg, rel, wkHasRace };
 }
 
@@ -8266,7 +8289,8 @@ function computeLeagueRangeStats(s, dStart, dEnd, ymFilter) {
   });
 
   const kg = getLatestWeight() || +D.p.kg || 70;
-  const rel = Math.round((((Math.round(volRaw) + cardioEq) / kg) * (+P.relBoost || 1)) * 10) / 10;
+  const strBoost = +P.relBoost || 1, carBoost = +P.cardioRelBoost || (P.isMidina ? 1.55 : 1);
+  const rel = Math.round(((Math.round(volRaw) / kg) * strBoost + (cardioEq / kg) * carBoost) * 10) / 10;
   return {
     rel,
     xp: Math.round(xp),
@@ -10554,6 +10578,13 @@ async function fbCloudPullInner(manual) {
       toast(`⚠️ Erro ao gravar no Firebase: ${CL.fbErr || 'tenta novamente'}`);
     }
   } catch (e) {
+    if (!manual && !CL._fbRetried) {
+      CL._fbRetried = true;
+      CL.fbSyncing = false;
+      setTimeout(() => { CL._fbRetried = false; if (!document.hidden && DUO.url && fbSyncEnabled()) fbCloudPull(false); }, 2600);
+      return;
+    }
+    CL._fbRetried = false;
     CL.fbOk = false;
     CL.fbErr = (e && e.message) ? e.message : 'Falha de ligação';
     if (manual) toast(`⚠️ Não foi possível sincronizar com o Firebase (${CL.fbErr}).`);
@@ -11622,20 +11653,31 @@ function boot() {
     });
   }
 
+  let _visSyncT = null;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      clearTimeout(_visSyncT);
       flushDraftNow();
       flushFbKeepalive();
     } else {
       onOpen();
-      if (DUO.url && fbSyncEnabled()) fbCloudPull(false);
-      if (CL.tok && Date.now() <= CL.exp - 180000) cloudPoll();
-      else if (lsg(P.gAccKey)) gSilentRefresh();
-      duoPoll(true);
-      leaguePoll(false);
-      checkPendingRacePushes();
-      if (restSec > 0) { updateRestUI(); reqWakeLock(); }
+      if (restEnd > 0) { checkRestTick(); if (restSec > 0) reqWakeLock(); }
+      clearTimeout(_visSyncT);
+      // Aguarda 1,2s para o Wi-Fi/4G/5G acordar depois de desbloquear o ecrã (evita falhas falsas durante o treino)
+      _visSyncT = setTimeout(() => {
+        if (document.hidden) return;
+        const recentSync = (Date.now() - (+CL.fbLastTs || 0)) < 60000;
+        const skipWorkoutPull = (V === 't' && recentSync && !CL.fbDirty && CL.fbOk);
+        if (DUO.url && fbSyncEnabled() && !skipWorkoutPull) fbCloudPull(false);
+        if (CL.tok && Date.now() <= CL.exp - 180000) cloudPoll();
+        else if (lsg(P.gAccKey)) gSilentRefresh();
+        if (V !== 't') { duoPoll(true); leaguePoll(false); }
+        checkPendingRacePushes();
+      }, 1200);
     }
+  });
+  window.addEventListener('online', () => {
+    if (DUO.url && fbSyncEnabled() && (!CL.fbOk || CL.fbDirty)) setTimeout(() => fbCloudPull(false), 1000);
   });
 }
 
