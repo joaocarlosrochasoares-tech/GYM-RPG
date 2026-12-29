@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.12 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.13 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,14 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.12';
+const APP_VER = 'v9.13';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '29/12/2026',
-  title: 'Descarga do Casal ligada à Descarga Individual',
+  title: 'Foto de Perfil na Liga de Amigos (Pódio, Ranking & Duelos)',
   items: [
-    '🛌 Descarga Automática nos 2 telemóveis: quando ambos aceitam a Semana de Descarga na Arena, ativa automaticamente a descarga individual até Domingo (pausa atrofia/streak e mostra −12% de carga no Treino).',
-    '🔥 Reativação sincronizada: se decidirem terminar a pausa mais cedo na Arena, a descarga individual também termina automaticamente nos dois telemóveis.'
+    '📸 Foto de Perfil em ⚙️ Dados: cada jogador pode carregar uma foto da galeria (recorte quadrado e compressão automática leve ~6 KB).',
+    '🏆 Aparece no Pódio Top 3, no Ranking da Liga, nos Duelos 1v1, no Mega-Boss e ao lado do nome quando visitam o teu Herói.',
+    '🛡️ Quem não definir foto continua a aparecer com o mini-avatar da sua Fase.'
   ]
 };
 
@@ -2107,11 +2108,77 @@ function getRunStatsSnapshot() {
   };
 }
 
-function renderMiniAvatarHTML(gender, lv, size) {
+function renderMiniAvatarHTML(gender, lv, size, photo) {
   const av = getRemoteAvatarInfo(gender === 'f' ? 'f' : 'm', Math.max(1, +lv || 1));
   const sz = size || 30;
   const phCls = getPhaseTierCls(lv);
+  const hasPhoto = typeof photo === 'string' && photo.startsWith('data:image/');
+  if (hasPhoto) {
+    return `<span class="lg-mini-av ${phCls}" style="width:${sz}px;height:${sz}px"><img src="${photo}" alt="" loading="lazy" style="object-fit:cover;object-position:center" onerror="this.onerror=null;this.src='${av.frente}'"></span>`;
+  }
   return `<span class="lg-mini-av ${phCls}" style="width:${sz}px;height:${sz}px"><img src="${av.frente}" alt="" loading="lazy" class="${av.blue ? 'av-blue' : ''}" onerror="this.style.display='none';this.parentNode.textContent='${av.isF ? '♀️' : '♂️'}'"></span>`;
+}
+
+function uploadProfilePhoto(inp) {
+  const f = inp && inp.files && inp.files[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type)) return toast('Escolhe um ficheiro de imagem.');
+  const r = new FileReader();
+  r.onload = () => {
+    const im = new Image();
+    im.onerror = () => toast('Imagem inválida.');
+    im.onload = () => {
+      const sz = 128;
+      const side = Math.min(im.width, im.height);
+      const sx = Math.round((im.width - side) / 2);
+      const sy = Math.round((im.height - side) / 2);
+      const c = document.createElement('canvas');
+      c.width = sz; c.height = sz;
+      c.getContext('2d').drawImage(im, sx, sy, side, side, 0, 0, sz, sz);
+      let dataUrl = c.toDataURL('image/jpeg', 0.78);
+      if (dataUrl.length > 26000) dataUrl = c.toDataURL('image/jpeg', 0.62);
+      D.p = D.p || {};
+      D.p.photo = dataUrl;
+      save();
+      flushCloudNow();
+      duoPushWorkout(null, null, S());
+      R();
+      toast('📸 Foto de perfil guardada na Liga!');
+    };
+    im.src = r.result;
+  };
+  r.readAsDataURL(f);
+}
+
+function clearProfilePhoto() {
+  if (!D.p || !D.p.photo) return;
+  delete D.p.photo;
+  save();
+  flushCloudNow();
+  duoPushWorkout(null, null, S());
+  R();
+  toast('Foto removida — volta a aparecer o mini-avatar.');
+}
+
+function vProfilePhotoCfg() {
+  const s = S();
+  const photo = (D.p && D.p.photo) || '';
+  return `<div class="c col-sm">
+    <div class="row-between">
+      <b class="t-acc">📸 Foto de Perfil (Liga de Amigos)</b>
+      <span class="chip ${photo ? 'chip-ok' : ''}">${photo ? 'Ativa' : 'Mini-Avatar'}</span>
+    </div>
+    <div class="row" style="gap:12px">
+      ${renderMiniAvatarHTML(P.isMidina ? 'f' : 'm', s.lv, 52, photo)}
+      <div class="f1 col-sm" style="min-width:0">
+        <div class="t-xs t-dim">Aparece no Pódio Top 3, Ranking, Duelos 1v1 e ao lado do teu nome.</div>
+        <div class="row row-wrap mt1" style="gap:6px">
+          <label class="b btn-xs" style="cursor:pointer">📷 ${photo ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" style="display:none" onchange="uploadProfilePhoto(this)"></label>
+          ${photo ? `<button class="g btn-xs btn-danger" onclick="clearProfilePhoto()">🗑️ Remover</button>` : ''}
+        </div>
+      </div>
+    </div>
+  </div>`;
 }
 
 function buildHeroSnapshot(sObj) {
@@ -2121,6 +2188,7 @@ function buildHeroSnapshot(sObj) {
   return {
     fase: fase(s.lv),
     auraSkin: (D.p && D.p.auraSkin) || '',
+    photo: (D.p && D.p.photo) || '',
     totTr: s.n,
     totVol: Math.round(s.vol || 0),
     achCnt: B.filter(b => D.u && D.u[b.id]).length,
@@ -2383,9 +2451,12 @@ function openVisitHeroModal(source, key) {
 
   o.innerHTML = `<div class="c c-hi hud-frame modal-box visit-hero-box tl col" style="--v-acc:${accHex};--v-rgb:${glowRgb}">
     <div class="row-between">
-      <div style="min-width:0">
-        <div class="t-xxs upper fw-b" style="color:${accHex}">${isMe ? '👁️ Pré-visualização do Teu Herói' : '⚔️ A Visitar Herói'}</div>
-        <div class="t-lg fw-b hud-font trunc">${esc(pData.name)}${pData.coupleLabel ? ` <span class="t-xxs t-dim">· 💞 ${esc(pData.coupleLabel)}</span>` : ''}</div>
+      <div class="row" style="gap:9px;min-width:0">
+        ${pData.photo ? renderMiniAvatarHTML(gender, lv, 38, pData.photo) : ''}
+        <div style="min-width:0">
+          <div class="t-xxs upper fw-b" style="color:${accHex}">${isMe ? '👁️ Pré-visualização do Teu Herói' : '⚔️ A Visitar Herói'}</div>
+          <div class="t-lg fw-b hud-font trunc">${esc(pData.name)}${pData.coupleLabel ? ` <span class="t-xxs t-dim">· 💞 ${esc(pData.coupleLabel)}</span>` : ''}</div>
+        </div>
       </div>
       <button class="g btn-xs btn-sq shrink0" onclick="closeVisitHeroModal()">✕</button>
     </div>
@@ -7941,6 +8012,7 @@ async function duoPoll(force) {
           !!remMe.wkHasRace !== !!myNow.wkHasRace ||
           String(remMe.title || '') !== String(D.p.title || '') ||
           String(remMe.auraSkin || '') !== String((D.p && D.p.auraSkin) || '') ||
+          String(remMe.photo || '') !== String((D.p && D.p.photo) || '') ||
           (+remMe.totTr || 0) !== mySnap.totTr ||
           (+remMe.achCnt || 0) !== mySnap.achCnt ||
           JSON.stringify(remMe.heroLifts || []) !== JSON.stringify(mySnap.heroLifts) ||
@@ -9186,7 +9258,7 @@ function getLeagueRows() {
     // Injeta o próprio jogador atualizado localmente para feedback instantâneo
     players[myS] = {
       slug: myS, name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm',
-      lv: s.lv, title: D.p.title || '', stk: s.stk,
+      lv: s.lv, title: D.p.title || '', stk: s.stk, photo: (D.p && D.p.photo) || '',
       coupleRoom: DUO.room || '', coupleLabel: getCoupleLabel(),
       wk: my.wk, wkRel: my.cur.rel, wkXP: my.cur.xp, wkKm: my.cur.km, wkTrades: my.cur.trades,
       mo: curYM, moRel: my.mo.rel, moXP: my.mo.xp, moKm: my.mo.km, moTrades: my.mo.trades
@@ -9197,7 +9269,7 @@ function getLeagueRows() {
       const isCurMo = p.mo === curYM;
       rows.push({
         slug: sl, name: p.name, gender: p.gender || 'm',
-        lv: +p.lv || 1, title: p.title || '', stk: +p.stk || 0,
+        lv: +p.lv || 1, title: p.title || '', stk: +p.stk || 0, photo: p.photo || '',
         coupleRoom: p.coupleRoom || '', coupleLabel: p.coupleLabel || '',
         rel: lgPeriod === 'mo' ? (isCurMo ? (+p.moRel || 0) : 0) : (isCurWk ? (+p.wkRel || 0) : 0),
         xp: lgPeriod === 'mo' ? (isCurMo ? (+p.moXP || 0) : 0) : (isCurWk ? (+p.wkXP || 0) : 0),
@@ -9453,7 +9525,7 @@ function computeMegaBossState(sObj) {
     const players = Object.assign({}, LEAGUE.players || {});
     players[myS] = Object.assign({}, players[myS] || {}, {
       slug: myS, name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm',
-      lv: s.lv, mo: ym, moDmg: myLg.mo.dmg, moXP: myLg.mo.xp, moTrades: myLg.mo.trades
+      lv: s.lv, photo: (D.p && D.p.photo) || '', mo: ym, moDmg: myLg.mo.dmg, moXP: myLg.mo.xp, moTrades: myLg.mo.trades
     });
     Object.entries(players).forEach(([sl, p]) => {
       if (!p || !p.name || (LEAGUE.removed && LEAGUE.removed[sl])) return;
@@ -9461,7 +9533,7 @@ function computeMegaBossState(sObj) {
       const dmg = Math.max(0, Math.round(p.moDmg != null ? (+p.moDmg || 0) : (+p.moXP || 0)));
       const tr = +p.moTrades || 0;
       if (dmg > 0 || tr > 0) {
-        contributors.push({ slug: sl, name: p.name, gender: p.gender || 'm', lv: +p.lv || 1, dmg, tr, isMe: sl === myS });
+        contributors.push({ slug: sl, name: p.name, gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', dmg, tr, isMe: sl === myS });
       }
     });
     contributors.sort((a, b) => (b.dmg - a.dmg) || (b.tr - a.tr));
@@ -10078,10 +10150,10 @@ function renderLeagueDuelsHTML() {
   const s = S(), myLg = getMyLeagueStats(s);
   const dow = new Date().getDay(), weekEnded = (dow === 6 || dow === 0);
   const getP = slug => {
-    if (slug === myS) return { gender: P.isMidina ? 'f' : 'm', lv: s.lv, rel: myLg.cur.rel, tr: myLg.cur.trades };
+    if (slug === myS) return { gender: P.isMidina ? 'f' : 'm', lv: s.lv, photo: (D.p && D.p.photo) || '', rel: myLg.cur.rel, tr: myLg.cur.trades };
     const p = (LEAGUE.players && LEAGUE.players[slug]) || {};
     const onWk = +p.wk === curWk;
-    return { gender: p.gender || 'm', lv: +p.lv || 1, rel: onWk ? (+p.wkRel || 0) : 0, tr: onWk ? (+p.wkTrades || 0) : 0 };
+    return { gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', rel: onWk ? (+p.wkRel || 0) : 0, tr: onWk ? (+p.wkTrades || 0) : 0 };
   };
 
   const visible = all
@@ -10146,9 +10218,9 @@ function renderLeagueDuelsHTML() {
 
       return `<div class="duel-card ${(isMeFrom || isMeTo) ? 'duel-mine' : ''}">
         <div class="row-between t-xs">
-          <span class="row" style="gap:5px;min-width:0">${renderMiniAvatarHTML(lP.gender, lP.lv, 24)}<b class="trunc" style="color:var(--accent)">${esc(lName)}${lSlug === myS ? ' (Tu)' : ''}</b></span>
+          <span class="row" style="gap:5px;min-width:0">${renderMiniAvatarHTML(lP.gender, lP.lv, 24, lP.photo)}<b class="trunc" style="color:var(--accent)">${esc(lName)}${lSlug === myS ? ' (Tu)' : ''}</b></span>
           <span class="t-xxs t-gold fw-b shrink0">${weekEnded ? winTxt : `${lPct}% – ${100 - lPct}%`}</span>
-          <span class="row" style="gap:5px;min-width:0;justify-content:flex-end"><b class="trunc tr" style="color:#38bdf8">${esc(rName)}${rSlug === myS ? ' (Tu)' : ''}</b>${renderMiniAvatarHTML(rP.gender, rP.lv, 24)}</span>
+          <span class="row" style="gap:5px;min-width:0;justify-content:flex-end"><b class="trunc tr" style="color:#38bdf8">${esc(rName)}${rSlug === myS ? ' (Tu)' : ''}</b>${renderMiniAvatarHTML(rP.gender, rP.lv, 24, rP.photo)}</span>
         </div>
         <div class="h2h-bar-track" style="--h2h-l:var(--accent);--h2h-r:#38bdf8">
           <div class="h2h-bar-l" style="width:${lPct}%"></div>
@@ -10201,7 +10273,7 @@ function renderLeaguePodiumHTML(rows) {
   return `<div class="lg-podium-wrap">
     ${slots.map(s => `<button type="button" class="lg-pod-slot ${s.cls} ${s.r.isMe ? 'me' : ''}" onclick="openVisitHeroModal('league','${jsEsc(s.r.slug)}')">
       <div class="lg-pod-medal">${s.medal}</div>
-      ${renderMiniAvatarHTML(s.r.gender, s.r.lv, s.sz)}
+      ${renderMiniAvatarHTML(s.r.gender, s.r.lv, s.sz, s.r.photo)}
       <div class="lg-pod-name trunc">${esc(s.r.name)}</div>
       <div class="lg-pod-val hud-font num">${fmtLgVal(s.r, lgMetric)}</div>
       <div class="lg-pod-base">${s.pos}º</div>
@@ -10219,7 +10291,7 @@ function vLeagueRestHTML() {
       </div>
       ${mbSt.contributors.map((c, idx) => `<div class="hist-row">
         <button type="button" class="row" style="gap:6px;background:transparent;border:none;color:inherit;cursor:pointer;padding:0;min-width:0" onclick="openVisitHeroModal('league','${jsEsc(c.slug)}')">
-          ${renderMiniAvatarHTML(c.gender, c.lv, 24)}
+          ${renderMiniAvatarHTML(c.gender, c.lv, 24, c.photo)}
           <span class="t-xs fw-b trunc">${idx + 1}. ${esc(c.name)}${c.isMe ? ' <span class="t-acc">(Tu)</span>' : ''}</span>
         </button>
         <span class="t-xs num shrink0"><b class="t-gold">${fx(c.dmg)} dano</b> <span class="t-xxs t-dim">(${c.tr} tr)</span></span>
@@ -10321,7 +10393,7 @@ function vLeagueRestHTML() {
         <div class="row-between" style="width:100%">
           <div class="row" style="gap:7px;min-width:0">
             <span class="lg-rank-pos">${medals[idx] || (idx + 1)}</span>
-            ${renderMiniAvatarHTML(r.gender, r.lv, 32)}
+            ${renderMiniAvatarHTML(r.gender, r.lv, 32, r.photo)}
             <div style="min-width:0" class="tl">
               <div class="fw-b t-sm trunc">${esc(r.name)}${r.isMe ? ' <span class="t-acc t-xxs">(Tu)</span>' : ''} <span class="t-xxs t-dim">· Nv ${r.lv}</span></div>
               <div class="t-xxs t-dim trunc">${r.title ? `👑 ${esc(r.title)} · ` : ''}🔥 ${r.stk}d · ${r.tr} tr · ${fm(r.km)} km</div>
@@ -11508,6 +11580,7 @@ function vDados() {
       <button class="b btn-sm btn-full mt1" onclick="enablePush()">🔔 Ativar Notificações Push</button>
     </div>
 
+    ${vProfilePhotoCfg()}
     ${vRestSoundCfg()}
   ${vEcoModeCfg()}
     ${hasCoupleRoom() ? vLootCfg() : ''}
@@ -11557,6 +11630,8 @@ function vDados() {
       <button class="g btn-sm" onclick="enablePush()">🔔 Ativar Notificações Push</button>
     </div>
   </div>
+
+  ${vProfilePhotoCfg()}
 
   <div class="c col-sm">
     <div class="row-between">
