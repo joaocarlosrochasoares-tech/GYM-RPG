@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.11 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.12 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,15 +19,14 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.11';
+const APP_VER = 'v9.12';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '29/12/2026',
-  title: 'Aulas de Grupo & Desportos (Pilates, Yoga, Body Pump, Padel...)',
+  title: 'Descarga do Casal ligada à Descarga Individual',
   items: [
-    '🧘 Registo Rápido de Aulas & Desportos em 🏋️ Treino: 18 atividades em 4 categorias (Mente & Corpo, Força em Grupo, Cardio & Combate, Desportos).',
-    '⚡ XP justo por MET, duração e intensidade (😌 Leve ×0,8 · 🔥 Moderada ×1,0 · 💀 Intensa ×1,2), com pré-visualização imediata.',
-    '🐉 Integração completa: conta para Streak, Boss Semanal, Mega-Boss, Cabo de Guerra, Liga de Amigos, Feed e Scanner Muscular.'
+    '🛌 Descarga Automática nos 2 telemóveis: quando ambos aceitam a Semana de Descarga na Arena, ativa automaticamente a descarga individual até Domingo (pausa atrofia/streak e mostra −12% de carga no Treino).',
+    '🔥 Reativação sincronizada: se decidirem terminar a pausa mais cedo na Arena, a descarga individual também termina automaticamente nos dois telemóveis.'
   ]
 };
 
@@ -6446,6 +6445,37 @@ function isWeekDeload(wk) {
   return !!(v && v.status === 'accepted' && v.mode === 'deload');
 }
 
+function syncCoupleDeloadToPersonal(wk, silent) {
+  const curWk = wkn(dnum(td()));
+  if (+wk !== curWk) return false;
+  const sunStr = dstr(curWk * 7 + 3);
+  const todayStr = td();
+  D.dlw = Array.isArray(D.dlw) ? D.dlw : [];
+
+  if (isWeekDeload(curWk)) {
+    if (dlAct()) return false;
+    D.dlw.push({ s: todayStr, e: sunStr, _coupleWk: curWk });
+    save();
+    if (!silent) toast('🛌 Descarga individual ativada até Domingo (−12% carga no Treino)!');
+    return true;
+  } else {
+    let changed = false;
+    const yest = dstr(dnum(todayStr) - 1);
+    D.dlw = D.dlw.map(x => {
+      if (x && +x._coupleWk === curWk && x.e >= todayStr) {
+        changed = true;
+        return { ...x, e: yest };
+      }
+      return x;
+    });
+    if (changed) {
+      save();
+      if (!silent) toast('🔥 Descarga individual terminada (semana reativada).');
+    }
+    return changed;
+  }
+}
+
 async function tugVoidRequest(wk, mode) {
   if (!hasCoupleRoom()) return toast('Configura primeiro a Arena em Dados!');
   const m = mode === 'deload' ? 'deload' : 'illness';
@@ -6487,6 +6517,7 @@ async function tugVoidAccept(wk) {
   DUO.tugVoid = DUO.tugVoid || {};
   DUO.tugVoid[wk] = obj;
   localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+  if (isDl) syncCoupleDeloadToPersonal(wk, true);
   if (!updateArenaDOM()) R();
   renderBnav();
   try {
@@ -6568,6 +6599,7 @@ async function tugVoidAcceptReactivate(wk) {
   const isDl = cur.mode === 'deload';
   delete DUO.tugVoid[wk];
   localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+  if (isDl) syncCoupleDeloadToPersonal(wk, true);
   if (!updateArenaDOM()) R();
   renderBnav();
   try {
@@ -7923,6 +7955,7 @@ async function duoPoll(force) {
     DUO.stake = (data.meta && data.meta.stake) || '';
     DUO.hist = data.history || {};
     DUO.tugVoid = data.tugVoid || {};
+    if (syncCoupleDeloadToPersonal(curWkNow, false) && (V === 'h' || V === 't')) R();
     DUO.presence = data.presence || {};
     DUO.seasonRewards = (data.meta && data.meta.seasonRewards) || {};
     DUO.bossTier = Math.max(1, +(data.meta && data.meta.bossTier) || 1);
