@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.10 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.11 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,15 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.10';
+const APP_VER = 'v9.11';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '29/12/2026',
-  title: 'Caminhada no Cardio & Arranque Limpo (sem avisos repetidos)',
+  title: 'Aulas de Grupo & Desportos (Pilates, Yoga, Body Pump, Padel...)',
   items: [
-    '🚶 Caminhada adicionada ao Cardio: aceita km (opcional) + tempo (mm:ss), com XP justo por ritmo (4 a 7,5 METs) e ligada ao Scanner Muscular.',
-    '🔕 Arranque limpo: removidos os avisos de sincronização bem-sucedida e de backup de 7 dias ao abrir o jogo (o estado continua visível no botão Auto no topo).',
-    '📅 Resumo da Semana: o aviso aparece agora apenas à Segunda-feira e só uma vez.'
+    '🧘 Registo Rápido de Aulas & Desportos em 🏋️ Treino: 18 atividades em 4 categorias (Mente & Corpo, Força em Grupo, Cardio & Combate, Desportos).',
+    '⚡ XP justo por MET, duração e intensidade (😌 Leve ×0,8 · 🔥 Moderada ×1,0 · 💀 Intensa ×1,2), com pré-visualização imediata.',
+    '🐉 Integração completa: conta para Streak, Boss Semanal, Mega-Boss, Cabo de Guerra, Liga de Amigos, Feed e Scanner Muscular.'
   ]
 };
 
@@ -332,6 +332,50 @@ const CD = {
   'remo': ['km (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
   'caminhada': ['km (opcional)', 'mm:ss (ex: 30:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`]
 };
+
+/* ===== v9.11: AULAS DE GRUPO & DESPORTOS (MET + DURAÇÃO + INTENSIDADE) ===== */
+const CLASS_INTENSITIES = [
+  { key: 'leve',     mult: 0.8, ico: '😌', lbl: 'Leve',     tag: '×0,8' },
+  { key: 'moderada', mult: 1.0, ico: '🔥', lbl: 'Moderada', tag: '×1,0' },
+  { key: 'intensa',  mult: 1.2, ico: '💀', lbl: 'Intensa',  tag: '×1,2' }
+];
+const CLASS_CATS = [
+  { id: 'mind',   ico: '🧘', lbl: 'Mente & Corpo' },
+  { id: 'group',  ico: '💪', lbl: 'Força em Grupo' },
+  { id: 'cardio', ico: '🔥', lbl: 'Cardio & Combate' },
+  { id: 'sport',  ico: '⚽', lbl: 'Desportos' }
+];
+const GROUP_CLASSES = [
+  // Mente & Corpo
+  { id: 'mobilidade',   cat: 'mind',   ico: '🤸', name: 'Alongamentos / Mobilidade', met: 2.5, p: ['core'], s: ['lombar', 'gluteos'] },
+  { id: 'yoga_suave',   cat: 'mind',   ico: '🧘', name: 'Yoga Suave',                met: 3.0, p: ['core'], s: ['lombar', 'ombros'] },
+  { id: 'pilates',      cat: 'mind',   ico: '🧘', name: 'Pilates',                   met: 4.0, p: ['core', 'gluteos'], s: ['lombar', 'costas'] },
+  { id: 'body_balance', cat: 'mind',   ico: '🌿', name: 'Body Balance',              met: 4.0, p: ['core'], s: ['quadriceps', 'ombros'] },
+  { id: 'power_yoga',   cat: 'mind',   ico: '🔥', name: 'Power Yoga / Vinyasa',      met: 4.5, p: ['core', 'ombros'], s: ['triceps', 'quadriceps'] },
+  // Força em Grupo
+  { id: 'gap',          cat: 'group',  ico: '🍑', name: 'GAP / Localizada / Core',   met: 5.5, p: ['gluteos', 'core', 'quadriceps'], s: ['isquios'] },
+  { id: 'body_pump',    cat: 'group',  ico: '🏋️', name: 'Body Pump',                 met: 6.5, p: ['quadriceps', 'peito', 'costas'], s: ['ombros', 'biceps', 'triceps', 'gluteos'] },
+  { id: 'funcional',    cat: 'group',  ico: '⚡', name: 'Treino Funcional',          met: 7.5, p: ['quadriceps', 'core', 'ombros'], s: ['costas', 'gluteos'] },
+  { id: 'crossfit',     cat: 'group',  ico: '🦾', name: 'CrossFit / WOD / Hyrox',    met: 9.0, p: ['quadriceps', 'costas', 'ombros', 'core'], s: ['peito', 'gluteos', 'isquios'] },
+  // Cardio & Combate
+  { id: 'hidro',        cat: 'cardio', ico: '🏊', name: 'Hidroginástica',            met: 5.5, p: ['quadriceps', 'ombros'], s: ['core', 'costas'] },
+  { id: 'zumba',        cat: 'cardio', ico: '💃', name: 'Zumba / Dança Fitness',     met: 6.5, p: ['quadriceps', 'gemeos'], s: ['gluteos', 'core'] },
+  { id: 'spinning',     cat: 'cardio', ico: '🚴', name: 'Cycling / Spinning / RPM',  met: 8.5, p: ['quadriceps', 'gluteos'], s: ['isquios', 'gemeos'] },
+  { id: 'hiit',         cat: 'cardio', ico: '⚡', name: 'HIIT / Body Attack / Step', met: 9.0, p: ['quadriceps', 'gemeos', 'core'], s: ['gluteos', 'isquios'] },
+  { id: 'combate',      cat: 'cardio', ico: '🥊', name: 'Body Combat / Boxe / Kick', met: 9.5, p: ['ombros', 'core', 'peito'], s: ['costas', 'triceps', 'quadriceps'] },
+  // Desportos
+  { id: 'padel',        cat: 'sport',  ico: '🎾', name: 'Padel / Ténis',             met: 6.5, p: ['quadriceps', 'ombros'], s: ['gemeos', 'core'] },
+  { id: 'futebol',      cat: 'sport',  ico: '⚽', name: 'Futebol / Basquetebol',     met: 7.5, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos', 'core'] },
+  { id: 'natacao',      cat: 'sport',  ico: '🏊', name: 'Natação',                   met: 8.0, p: ['costas', 'ombros', 'peito'], s: ['triceps', 'core'] },
+  { id: 'artes_marc',   cat: 'sport',  ico: '🥋', name: 'Artes Marciais / Jiu-Jitsu',met: 8.5, p: ['core', 'costas', 'ombros'], s: ['biceps', 'quadriceps'] }
+];
+const CLASS_BY_ID = Object.fromEntries(GROUP_CLASSES.map(c => [c.id, c]));
+const CLASS_BY_NORM = Object.fromEntries(GROUP_CLASSES.map(c => [nz(c.name), c]));
+const CLASS_CD_FMT = ['intensidade', 'duração (min)', (w, r) => {
+  const il = (+w <= 0.85) ? 'Leve' : (+w >= 1.15) ? 'Intensa' : 'Moderada';
+  return `${fmtMin(r)} · ${il}`;
+}];
+
 const cd = n => {
   const z = nz(n);
   if (D && D.exTypes && D.exTypes[z]) {
@@ -342,6 +386,7 @@ const cd = n => {
     if (t === 'dist') return DIST_CD;
     if (t === 'time') return TIME_CD;
   }
+  if (CLASS_BY_NORM[z]) return CLASS_CD_FMT;
   return CD[z];
 };
 const car = n => { const c = cd(n); return !!c && c !== BW; };
@@ -486,6 +531,10 @@ function xpE(e, kg) {
     }
   }
 
+  const cls = CLASS_BY_NORM[nm];
+  if (cls) {
+    return (e.s || []).reduce((a, [w, r]) => a + cls.met * kg * Math.max(0, +r || 0) / 60 * (+w > 0 ? +w : 1), 0);
+  }
   const c = cd(e.n), v = volE(e, kg);
   if (v > 0) return v / XP_DIV * MUL(e.n);
   if (c && c !== BW) {
@@ -1408,6 +1457,19 @@ function getMuscleFatigue() {
       const n = nz(e.n);
       const sets = Math.max(1, (e.s || []).length);
       const effSets = car(e.n) ? Math.max(sets, 4) : sets;
+      const clsM = CLASS_BY_NORM[n];
+      if (clsM) {
+        const applyC = (id, mult) => {
+          const cap = MUSC_CAP[id] || 8;
+          const add = ((effSets * mult) / cap) * decay;
+          if (!st[id]) st[id] = { load: 0, hrs: Math.round(hrs), ex: e.n };
+          st[id].load = Math.min(1, st[id].load + add);
+          if (hrs < st[id].hrs) { st[id].hrs = Math.round(hrs); st[id].ex = e.n; }
+        };
+        (clsM.p || []).forEach(id => applyC(id, 1));
+        (clsM.s || []).forEach(id => applyC(id, 0.4));
+        return;
+      }
       MUSC_MAP.forEach(m => {
         if (!m.rx.test(n)) return;
         const apply = (id, mult) => {
@@ -2889,6 +2951,108 @@ function getOtherDraftDays(curDay) {
   return getDays().filter(d => d !== curDay).map(d => ({ d, ...getDraftSummary(d) })).filter(x => x.validEx.length > 0);
 }
 
+
+let _clsState = { cat: 'mind', id: 'pilates', min: 45, intKey: 'moderada', d: '' };
+
+function calcClassPreviewXP() {
+  const cls = CLASS_BY_ID[_clsState.id] || GROUP_CLASSES[0];
+  const intObj = CLASS_INTENSITIES.find(x => x.key === _clsState.intKey) || CLASS_INTENSITIES[1];
+  const mins = Math.max(0, +_clsState.min || 0);
+  const dVal = _clsState.d || td();
+  const kg = wAt(dVal) || getLatestWeight() || +D.p.kg || 70;
+  const baseXp = cls.met * kg * (mins / 60) * intObj.mult;
+  const m = S().mult ? STK_MULT : 1;
+  return Math.round(baseXp * m);
+}
+
+function updateClassModalXP() {
+  const el = $('#clsXpPrev');
+  if (el) el.textContent = '+' + fx(calcClassPreviewXP()) + ' XP';
+}
+
+function renderClassModalBody() {
+  const body = $('#clsModalBody');
+  if (!body) return;
+  const catList = GROUP_CLASSES.filter(c => c.cat === _clsState.cat);
+  if (!catList.some(c => c.id === _clsState.id) && catList[0]) _clsState.id = catList[0].id;
+  const sel = CLASS_BY_ID[_clsState.id] || catList[0];
+
+  body.innerHTML = `
+    <div class="ex-type-row">
+      ${CLASS_CATS.map(c => `<button type="button" class="ex-type-chip ${_clsState.cat === c.id ? 'on' : ''}" onclick="_clsState.cat='${c.id}';renderClassModalBody()">${c.ico} ${c.lbl}</button>`).join('')}
+    </div>
+
+    <div class="col-sm" style="max-height:28vh;overflow-y:auto;padding-right:2px">
+      ${catList.map(c => `<button type="button" class="ob-tpl-btn ${_clsState.id === c.id ? 'on' : ''}" style="padding:8px 10px" onclick="_clsState.id='${c.id}';renderClassModalBody()">
+        <div class="row-between" style="width:100%">
+          <b class="t-xs">${c.ico} ${esc(c.name)}</b>
+          <span class="t-xxs t-dim num">${fm(c.met)} MET</span>
+        </div>
+      </button>`).join('')}
+    </div>
+
+    <div class="subbox col-sm">
+      <div class="row-between t-xs">
+        <span class="t-dim">⏱️ Duração (min)</span>
+        <div class="row" style="gap:4px">
+          ${[30, 45, 60, 75].map(m => `<button type="button" class="${+_clsState.min === m ? 'b' : 'g'} btn-xs btn-sq" style="padding:3px 7px" onclick="_clsState.min=${m};renderClassModalBody()">${m}m</button>`).join('')}
+        </div>
+      </div>
+      <div class="g2 mt1">
+        <label class="t-xxs t-dim">Minutos<input id="clsMinInp" class="i i-sm mt1" inputmode="numeric" value="${_clsState.min || ''}" oninput="_clsState.min=Math.max(0,Math.round(pn(this.value)));updateClassModalXP()"></label>
+        <label class="t-xxs t-dim">Data<input id="clsDateInp" type="date" class="i i-sm mt1" value="${_clsState.d || td()}" oninput="_clsState.d=this.value;updateClassModalXP()"></label>
+      </div>
+    </div>
+
+    <div class="col-sm">
+      <div class="t-xxs upper t-dim">Intensidade da aula</div>
+      <div class="g3">
+        ${CLASS_INTENSITIES.map(it => `<button type="button" class="btn-xs btn-sq ${_clsState.intKey === it.key ? 'b' : 'g'}" onclick="_clsState.intKey='${it.key}';renderClassModalBody()">${it.ico} ${it.lbl} <span class="t-xxs">(${it.tag})</span></button>`).join('')}
+      </div>
+    </div>
+
+    <div class="subbox row-between">
+      <div>
+        <div class="t-xxs upper t-dim">${sel.ico} ${esc(sel.name)}</div>
+        <div id="clsXpPrev" class="t-lg fw-b t-acc hud-font num">+${fx(calcClassPreviewXP())} XP</div>
+      </div>
+      <button class="b btn-sm" onclick="saveGroupClass()">💾 Guardar Aula</button>
+    </div>`;
+}
+
+function openClassModal() {
+  _clsState.d = td();
+  const old = $('#clsModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'clsModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:430px;max-height:90vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">🧘 Registo Rápido</div>
+        <div class="t-lg fw-b hud-font">Aulas de Grupo &amp; Desportos</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('clsModal').remove()">✕</button>
+    </div>
+    <div id="clsModalBody" class="col"></div>
+  </div>`;
+  document.body.append(o);
+  renderClassModalBody();
+}
+
+function saveGroupClass() {
+  const cls = CLASS_BY_ID[_clsState.id];
+  const intObj = CLASS_INTENSITIES.find(x => x.key === _clsState.intKey) || CLASS_INTENSITIES[1];
+  const mins = Math.max(0, Math.round(+_clsState.min || 0));
+  const dVal = _clsState.d || td();
+  if (!cls) return toast('Escolhe uma aula.');
+  if (!(mins >= 5 && mins <= 360)) return toast('Indica uma duração entre 5 e 360 minutos.');
+  const modal = $('#clsModal'); if (modal) modal.remove();
+  commitWorkoutSession(`${cls.ico} ${cls.name}`, dVal, [{ n: cls.name, s: [[intObj.mult, mins]] }], false, null, false);
+}
+
 function vLog() {
   const days = getDays();
   if (!days.includes(day)) day = days[0];
@@ -2912,6 +3076,9 @@ function vLog() {
       <span>📝 Tens por guardar: <b>${otherDrafts.map(x => `${esc(x.d)} (${x.validEx.length} ex.)`).join(', ')}</b></span>
       <button class="g btn-xs shrink0" onclick="day='${jsEsc(otherDrafts[0].d)}';R()">Abrir</button>
     </div>`;
+  }
+  if (!isEditing) {
+    h += `<button type="button" class="g btn-sm btn-full" onclick="openClassModal()">🧘 Registar Aula / Desporto (Pilates, Yoga, Body Pump, Padel...)</button>`;
   }
   h += `${dlCard()}
   <label class="c row-between t-xs t-dim">
@@ -4189,11 +4356,14 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
     if (g.m > 1) notes.push('🔥 Streak +5%');
     if (g.pr) notes.push('🏅 PR +5% · 💥 Crítico +10%');
     const rmRun = extractRunMetrics(ns.ex);
+    const clsEx = (ns.ex || []).find(e => CLASS_BY_NORM[nz(e.n)]);
     const isCardioOnly = !(g.v > 0) && rmRun.km > 0;
-    const stat1Lbl = isCardioOnly ? 'Distância · Tempo' : 'Volume Total';
+    const stat1Lbl = isCardioOnly ? 'Distância · Tempo' : (!(g.v > 0) && clsEx) ? 'Duração · Intensidade' : 'Volume Total';
     const stat1Val = isCardioOnly
       ? `${fmKm(rmRun.km)} km${rmRun.min > 0 ? ' · ' + fmtMin(rmRun.min) : ''}`
-      : `${fx(g.v)} kg`;
+      : (!(g.v > 0) && clsEx && clsEx.s && clsEx.s[0])
+        ? fmt(clsEx, clsEx.s[0])
+        : `${fx(g.v)} kg`;
     const stat1Cmp = computePrevSessionCmp(saveDay, dVal, g.v, ns.ex, prevSameDaySnap);
     showVictoryModal({
       kind: 'workout',
@@ -6931,12 +7101,21 @@ function fmtEvDet(vol, km, min, withIcon) {
   const kmTxt = k > 0 ? `${withIcon ? '🏃 ' : ''}${fmKm(k)} km${m > 0 ? ` (${fmtMin(m)})` : ''}` : '';
   if (v > 0 && k > 0) return `${fx(v)} kg · ${kmTxt}`;
   if (k > 0) return kmTxt;
+  if (v === 0 && m > 0) return `${withIcon ? '⏱️ ' : ''}${fmtMin(m)}`;
   return `${fx(v)} kg`;
 }
 
 function buildWorkoutEvent(ns, g, s1, ts) {
   const rmRun = extractRunMetrics(ns.ex);
-  const rKm = rmRun.km, rMin = rmRun.min;
+  const rKm = rmRun.km;
+  let rMin = rmRun.min;
+  if (!(rMin > 0)) {
+    (ns.ex || []).forEach(e => {
+      if (CLASS_BY_NORM[nz(e.n)] || isTimeMinEx(e.n)) {
+        (e.s || []).forEach(([, r]) => { rMin += (+r || 0); });
+      }
+    });
+  }
   return {
     type: 'workout', who: DUO.me, day: ns.day, d: ns.d,
     vol: Math.round(g.v), xp: Math.round(g.x), comboDmg: +ns.comboDmg || 0,
@@ -7445,7 +7624,7 @@ function renderFeedPanelHTML() {
     const tsKey = String(e.ts || (e.d + '_' + e.who + '_' + e.day));
     const isOpen = _feedOpenTs.has(tsKey);
     const wdTxt = e.d ? (WD[new Date(e.d + 'T12:00').getDay()] || '') : '';
-    const sumDet = fmtEvDet(e.vol, e.km, 0, false);
+    const sumDet = fmtEvDet(e.vol, e.km, e.min || 0, false);
 
     return `<div class="feed-wk-wrap"><details class="feed-wk" ${isOpen ? 'open' : ''} ontoggle="toggleFeedOpen('${jsEsc(tsKey)}', this.open)">
       <summary>
@@ -9016,7 +9195,7 @@ function renderLeagueFeedHTML() {
       return `<div class="feed-text-wrap"><div class="row-between"><span class="trunc t-xs">${esc(e.text)}</span><span class="t-xxs t-mut shrink0">${fd(e.d || td())}</span></div>${rxHtml}</div>`;
     }
     const exList = Array.isArray(e.ex) && e.ex.length ? e.ex : null;
-    const sumDet = fmtEvDet(e.vol, e.km, 0, false);
+    const sumDet = fmtEvDet(e.vol, e.km, e.min || 0, false);
     const tsKey = 'lg_' + String(e.ts || (e.d + '_' + e.who + '_' + e.day));
     const isOpen = _feedOpenTs.has(tsKey);
     return `<div class="feed-wk-wrap"><details class="feed-wk" ${isOpen ? 'open' : ''} ontoggle="toggleFeedOpen('${jsEsc(tsKey)}', this.open)">
