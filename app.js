@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.9 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.10 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,16 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.9';
+const APP_VER = 'v9.10';
 const APP_CHANGELOG = {
   ver: APP_VER,
-  date: '28/12/2026',
-  title: 'Visual Renovado, Pódio Top 3, Partilha & Poupança de Bateria',
+  date: '29/12/2026',
+  title: 'Caminhada no Cardio & Arranque Limpo (sem avisos repetidos)',
   items: [
-    '✨ Novo Design: barra de navegação flutuante translúcida, molduras dinâmicas por Fase, painel único de Atributos de Força (1RM) e transições suaves.',
-    '🏆 Pódio Top 3 na Liga de Amigos + botão 📸 Partilhar (gera imagem do Herói ou do treino para WhatsApp/Instagram).',
-    '🏃 Gráfico de Corrida (km/mês e ritmo médio) integrado em Progresso → Evolução + Resumo Mensal automático no dia 1.',
-    '🔋 Otimização de Bateria: animações pausam automaticamente fora de vista e no ecrã de Treino, mais interruptor «Modo Poupança de Bateria» em Dados.'
+    '🚶 Caminhada adicionada ao Cardio: aceita km (opcional) + tempo (mm:ss), com XP justo por ritmo (4 a 7,5 METs) e ligada ao Scanner Muscular.',
+    '🔕 Arranque limpo: removidos os avisos de sincronização bem-sucedida e de backup de 7 dias ao abrir o jogo (o estado continua visível no botão Auto no topo).',
+    '📅 Resumo da Semana: o aviso aparece agora apenas à Segunda-feira e só uma vez.'
   ]
 };
 
@@ -123,8 +122,8 @@ function getPhaseTierCls(lv) {
 }
 const getDayDate = d => (dvByDay && dvByDay[d]) || td();
 
-const CARDIO_OPTS = ['ESTEIRA', 'BICICLETA', 'ELÍPTICA', 'ESCADAS', 'CORRIDA', 'REMO'];
-const isCardioExtra = n => ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'corrida', 'corrida continua', 'remo'].includes(nz(n));
+const CARDIO_OPTS = ['ESTEIRA', 'BICICLETA', 'ELÍPTICA', 'ESCADAS', 'CORRIDA', 'REMO', 'CAMINHADA'];
+const isCardioExtra = n => ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'corrida', 'corrida continua', 'remo', 'caminhada'].includes(nz(n));
 
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const jsEsc = s => esc(String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
@@ -155,7 +154,7 @@ const BW_PCT = {
 const TIME_MIN_EX = new Set([
   'corrida', 'corrida continua', 'cooper', 'marcha',
   'series 400m', 'sprints 100m', 'sprints 80m', 'corrida de 80 m',
-  'cardio (20/30min)', 'esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'remo'
+  'cardio (20/30min)', 'esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'remo', 'caminhada'
 ]);
 const EX_TYPES = {
   weight: { lbl: '🏋️ Peso + Reps',      short: 'Peso × Reps',  ico: '🏋️' },
@@ -330,7 +329,8 @@ const CD = {
   'bicicleta': ['km (opcional)', 'mm:ss (ex: 30:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
   'eliptica': ['km (opcional)', 'mm:ss (ex: 20:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
   'escadas': ['nível (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmtMin(r)} (nv ${fm(w)})` : `${fmtMin(r)}`],
-  'remo': ['km (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`]
+  'remo': ['km (opcional)', 'mm:ss (ex: 15:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`],
+  'caminhada': ['km (opcional)', 'mm:ss (ex: 30:00)', (w, r) => w ? `${fmKm(w)} km em ${fmtMin(r)}` : `${fmtMin(r)}`]
 };
 const cd = n => {
   const z = nz(n);
@@ -436,6 +436,7 @@ function cardioMet(n, w, r) {
   if (n === 'eliptica') return spd <= 0 ? 8.5 : Math.min(14, Math.max(4.5, 3 + spd * 0.7));
   if (n === 'escadas') return val <= 0 ? 9 : Math.min(15, Math.max(5.5, 4.5 + val * 0.7));
   if (n === 'remo') return spd <= 0 ? 8.5 : Math.min(15, Math.max(5.5, 2.5 + spd * 0.65));
+  if (n === 'caminhada') return spd <= 0 ? 4.0 : Math.min(7.5, Math.max(3.0, 2.0 + spd * 0.5));
   return 0;
 }
 const bossMult = () => (+P.bossMult || (P.isMidina ? 1.35 : 1));
@@ -491,7 +492,7 @@ function xpE(e, kg) {
     if (nm === 'corrida' || nm === 'corrida continua' || nm === 'marcha') {
       return e.s.reduce((a, [w, r]) => a + runPaceXP(+w || 0, +r || 0, kg, nm === 'marcha', true), 0);
     }
-    if (['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'remo', 'cardio (20/30min)'].includes(nm)) {
+    if (['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'remo', 'caminhada', 'cardio (20/30min)'].includes(nm)) {
       return e.s.reduce((a, [w, r]) => {
         const wv = +w || 0, rv = +r || 0;
         if ((nm === 'esteira' || nm === 'passadeira' || nm === 'cardio (20/30min)') && wv > 0) {
@@ -1390,7 +1391,7 @@ const MUSC_MAP = [
   { rx: /panturrilha|saltar corda/, p: ['gemeos'], s: [] },
   { rx: /abdom|crunch|prancha/, p: ['core'], s: [] },
   { rx: /remo|rower/, p: ['costas', 'quadriceps'], s: ['biceps', 'gluteos', 'core'] },
-  { rx: /corrida|cooper|sprint|series 400|marcha|esteira|passadeira|bicicleta|eliptica|escadas|cardio/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
+  { rx: /corrida|cooper|sprint|series 400|marcha|caminhada|esteira|passadeira|bicicleta|eliptica|escadas|cardio/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
 ];
 const MUSC_CAP = {
   costas: 8, peito: 8, quadriceps: 9, isquios: 8, gluteos: 8,
@@ -3062,7 +3063,7 @@ function upd() {
         const isCustomDist = !!(D.exTypes && D.exTypes[nmL] === 'dist');
         const isRunLike = isCustomDist || ['esteira', 'passadeira', 'corrida', 'corrida continua', 'marcha', 'cooper', 'cardio (20/30min)', 'series 400m'].includes(nmL);
         const paceTxt = (s0 && dist0 > 0 && min0 > 0 && isRunLike) ? ` · ${fmtPace(dist0, min0 * 60)}` : '';
-        const spd = (s0 && dist0 > 0 && min0 > 0 && (isRunLike || ['bicicleta', 'eliptica', 'remo'].includes(nmL))) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
+        const spd = (s0 && dist0 > 0 && min0 > 0 && (isRunLike || ['bicicleta', 'eliptica', 'remo', 'caminhada'].includes(nmL))) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
         const vestTxt = nmL === 'marcha' ? ` · colete +${MARCHA_VEST_KG} kg` : '';
         o.className = 't-xxs tr t-soft num';
         o.textContent = `Cardio · +${fx(cxp)} XP${paceTxt}${spd}${vestTxt}`;
@@ -5483,6 +5484,7 @@ function chkMonthlyWrap() {
 
 function rvChk() {
   if (!D.ss.length) return;
+  if (new Date().getDay() !== 1) return; // Só avisa à Segunda-feira
   const wk = wkn(dnum(td()));
   if (D.rv === wk) return;
   const has = D.ss.some(x => wkn(dnum(x.d)) === wk - 1);
@@ -10586,7 +10588,6 @@ function applyMergedRemote(rd, sourceLabel) {
   if (!ln && !(D.races || []).length && (rn || (rd.races || []).length)) {
     replaceD(rd, true);
     chk();
-    toast('☁️ Dados recebidos (' + sourceLabel + ')');
     if (V !== 't') { R(); onOpen(); }
     return { localChanged: true, remoteNeedsPush: false };
   }
@@ -10610,9 +10611,7 @@ function applyMergedRemote(rd, sourceLabel) {
     D.ts = Math.max(+D.ts || 0, +rd.ts || 0, Date.now());
     CL.h = dh();
     saveLocal();
-    const diff = D.ss.length - prevN;
-    if (diff > 0) toast(`☁️ +${diff} ${diff === 1 ? 'treino sincronizado' : 'treinos sincronizados'} (${sourceLabel})`);
-    else toast('☁️ Dados sincronizados sem perdas (' + sourceLabel + ')');
+    // Sincronização silenciosa: estado já é visível no botão Auto no topo
     if (V !== 't') { R(); onOpen(); }
   }
   return { localChanged, remoteNeedsPush };
@@ -11934,8 +11933,7 @@ function onOpen() {
 
 function bkChk() {
   if (!D.ss.length) return;
-  if (!D.bk) { D.bk = Date.now(); saveLocal(); return; }
-  if (Date.now() - D.bk > 6048e5) setTimeout(() => toast('💾 Mais de 7 dias sem backup: Treino → Histórico → CSV/JSON.'), 900);
+  if (!D.bk) { D.bk = Date.now(); saveLocal(); }
 }
 
 function hasNotifAlert() {
