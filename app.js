@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.15 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.16 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,15 +19,14 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.15';
+const APP_VER = 'v9.16';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '30/12/2026',
-  title: 'Seletor de Modalidade no Cardio (20/30min) & Esforço Exato',
+  title: 'Reversão Automática da Recompensa do Boss após Edição',
   items: [
-    '🚴 Seletor direto em CARDIO (20/30MIN): escolhe Corrida, Esteira, Bicicleta, Elíptica, Escadas, Remo ou Caminhada dentro do próprio cartão.',
-    '⚖️ Esforço e XP reais por máquina: Bicicleta, Elíptica, Escadas, Remo e Caminhada usam o seu MET próprio e já não somam km falsos como corrida.',
-    '🛡️ Proteção ao guardar e edição inteligente: avisa se falta escolher a modalidade, guarda com o nome real e abre já selecionado ao editar treinos.'
+    '↩ Reversão automática do Baú: se um treino for editado ou apagado e o Boss da semana voltar a ter HP, o troféu, o vale, o Tier/Pressão e os +200 XP são revertidos automaticamente nos dois telemóveis.',
+    '🛡️ Validação no Baú: o baú do Boss só pode ser aberto quando o HP chega efetivamente a 0.'
   ]
 };
 
@@ -4964,7 +4963,7 @@ function fin(opts) {
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const fmt = (e, z) => { const c = cd(e.n); return c ? c[2](z[0], z[1]) : `${fm(z[0])} kg × ${z[1]}`; };
 const csvT = () => 'data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n');
-const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, plans: D.plans, pm: D.pm, px: D.px, wh: D.wh, duo: D.duo }, null, 1);
+const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
 
 function dlf(n, t, m) {
   try {
@@ -7832,10 +7831,131 @@ async function duoSendTaunt(kind) {
   duoPoll(true);
 }
 
-let _claimingBoss = false;
+let _claimingBoss = false, _rollingBackBoss = false;
+
+function refundMyBossClaimXP(wk) {
+  const myKey = wk + '|' + DUO.me;
+  const hadMine = !!(DUO.claims && DUO.claims[myKey]);
+  Object.keys(DUO.claims || {}).forEach(k => {
+    if (k.startsWith(wk + '|')) delete DUO.claims[k];
+  });
+  localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+  if (!hadMine) return false;
+  D.px = Math.max(0, (+D.px || 0) - 200);
+  D.pxTs = Date.now();
+  delete D.p.peakXp81;
+  invS();
+  const sNew = S();
+  syncPeakLc(sNew);
+  D.lv = sNew.lv;
+  save();
+  flushCloudNow();
+  return true;
+}
+
+async function duoRollbackBossWeek(wk, remoteData, silent) {
+  if (_rollingBackBoss || !hasCoupleRoom()) return false;
+  _rollingBackBoss = true;
+  try {
+    const base = `${DUO.url}/rooms/${DUO.room}`;
+    let data = remoteData;
+    if (!data) {
+      const [trophiesRaw, claimsRaw, metaRaw, eventsRaw] = await Promise.all([
+        fbJson(`${base}/trophies.json`),
+        fbJson(`${base}/claims.json`),
+        fbJson(`${base}/meta.json`),
+        fbJson(`${base}/events.json`)
+      ]);
+      data = { trophies: trophiesRaw || {}, claims: claimsRaw || {}, meta: metaRaw || {}, events: eventsRaw || {} };
+    }
+    const trophiesObj = data.trophies || {};
+    const claimsObj = data.claims || {};
+    const metaObj = data.meta || {};
+    const eventsObj = data.events || {};
+
+    const curTr = trophiesObj[wk] || (DUO.trophies || []).find(t => t && +t.wk === +wk) || null;
+    const wkClaimKeys = Object.keys(claimsObj).filter(k => k.startsWith(wk + '_'));
+    const wasUpWk = +metaObj.lastBossUpWk === +wk;
+    if (!curTr && !wkClaimKeys.length && !wasUpWk) return false;
+
+    const bIdx = (curTr && curTr.bossIdx != null) ? (+curTr.bossIdx % BOSSES.length) : (Math.abs(+wk) % BOSSES.length);
+    const remainingTrophies = Object.values(trophiesObj).filter(t => t && +t.wk !== +wk).sort((a, b) => b.wk - a.wk);
+    const derivedRem = deriveBossTiersFromTrophies(remainingTrophies);
+    const revertedTiers = Object.assign({}, derivedRem);
+    if (metaObj.bossTiers && typeof metaObj.bossTiers === 'object') {
+      Object.entries(metaObj.bossTiers).forEach(([k, v]) => {
+        const idx = +k;
+        if (isFinite(idx) && idx >= 0 && idx < BOSSES.length && idx !== bIdx) {
+          revertedTiers[idx] = Math.max(revertedTiers[idx] || 1, +v || 1);
+        }
+      });
+    }
+    if (curTr && +curTr.tier > 0) revertedTiers[bIdx] = Math.max(1, +curTr.tier);
+    else if (wasUpWk) revertedTiers[bIdx] = Math.max(1, (+(metaObj.bossTiers && metaObj.bossTiers[bIdx]) || 1) - 1);
+    else revertedTiers[bIdx] = Math.max(1, derivedRem[bIdx] || 1);
+
+    const revertedPressure = (curTr && curTr.pressure != null)
+      ? Math.max(0, Math.round((+curTr.pressure || 0) * 100) / 100)
+      : wasUpWk
+        ? Math.max(0, Math.round(((+metaObj.bossPressure || 0) - BOSS_PRESSURE_WIN) * 100) / 100)
+        : Math.max(0, Math.round((+metaObj.bossPressure || 0) * 100) / 100);
+    const prevUpWk = remainingTrophies.length ? Math.max(...remainingTrophies.map(t => +t.wk || 0)) : 0;
+    const maxAllTiers = Math.max(1, ...Object.values(revertedTiers).map(v => +v || 1));
+
+    const revTs = Date.now();
+    const patchBody = {};
+    patchBody[`trophies/${wk}`] = null;
+    wkClaimKeys.forEach(k => { patchBody[`claims/${k}`] = null; });
+    patchBody[`meta/bossTiers/${bIdx}`] = revertedTiers[bIdx];
+    patchBody['meta/bossPressure'] = revertedPressure;
+    patchBody['meta/bossTier'] = maxAllTiers;
+    patchBody['meta/lastBossUpWk'] = prevUpWk;
+    Object.entries(eventsObj).forEach(([evK, ev]) => {
+      if (ev && ev.type === 'boss' && ev.d && wkn(dnum(ev.d)) === +wk && /abriu o Baú/i.test(String(ev.text || ''))) {
+        patchBody[`events/${evK}`] = null;
+        delete eventsObj[evK];
+      }
+    });
+    patchBody['meta/rev'] = revTs;
+
+    const pr = await fetch(`${base}.json`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patchBody)
+    });
+    if (!pr || !pr.ok) return false;
+    _duoRev = revTs;
+
+    delete trophiesObj[wk];
+    wkClaimKeys.forEach(k => { delete claimsObj[k]; });
+    DUO.trophies = remainingTrophies;
+    DUO.bossTiers = revertedTiers;
+    DUO.bossPressure = revertedPressure;
+    DUO.bossTier = maxAllTiers;
+    DUO.lastBossUpWk = prevUpWk;
+    DUO.feed = (DUO.feed || []).filter(ev => !(ev && ev.type === 'boss' && ev.d && wkn(dnum(ev.d)) === +wk && /abriu o Baú/i.test(String(ev.text || ''))));
+
+    const refunded = refundMyBossClaimXP(wk);
+    localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+    if (refunded) duoPushWorkout(null, null, S());
+    if (!silent) toast('↩ Recompensa do Boss desta semana revertida (o Boss ainda está vivo!).');
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    _rollingBackBoss = false;
+  }
+}
+
 async function duoClaimBoss(wk) {
   if (_claimingBoss) return;
   if (isWeekDeload(wk)) return toast('🛌 Boss em pausa durante a Semana de Descarga.');
+  const sChk = S(), myChk = getMyWeekStats(sChk), pChk = DUO.peer;
+  const pActChk = pChk && +pChk.wk === +wk;
+  const pXPChk = pActChk ? (+pChk.wkXP || 0) : 0;
+  const bothRChk = myChk.wkHasRace && pActChk && !!pChk.wkHasRace;
+  const { maxHP: chkMaxHP } = getBossMaxHP(wk, getActiveBossTier(wk));
+  if ((myChk.wkXP + pXPChk + (bothRChk ? 500 : 0)) < chkMaxHP) {
+    return toast('⚔️ O Boss ainda está vivo! Falta derrotá-lo primeiro.');
+  }
   const claimKey = wk + '|' + DUO.me;
   if (DUO.claims && DUO.claims[claimKey]) return toast('Já recolheste o baú desta semana!');
   _claimingBoss = true;
@@ -8594,7 +8714,45 @@ async function duoPoll(force) {
       }).catch(() => {});
     }
     const remoteClaims = data.claims || {};
-    Object.keys(remoteClaims).forEach(k => { DUO.claims[k.replace('_', '|')] = true; });
+    const nextClaims = {};
+    Object.keys(remoteClaims).forEach(k => { nextClaims[k.replace('_', '|')] = true; });
+    const myCurClaimKey = curWkNow + '|' + DUO.me;
+    const hadMyCurClaim = !!(DUO.claims && DUO.claims[myCurClaimKey]);
+    const hasCurTrophyRem = !!(data.trophies && data.trophies[curWkNow]);
+    const hasCurClaimsRem = Object.keys(remoteClaims).some(k => k.startsWith(curWkNow + '_'));
+    let bossRolledBackNow = false;
+
+    // Se o outro telemóvel reverteu o baú desta semana, devolve os +200 XP localmente
+    if (!_claimingBoss && hadMyCurClaim && !nextClaims[myCurClaimKey] && !hasCurTrophyRem) {
+      refundMyBossClaimXP(curWkNow);
+      bossRolledBackNow = true;
+      toast('↩ Recompensa do Boss desta semana revertida (o Boss ainda está vivo!).');
+    }
+    DUO.claims = nextClaims;
+    localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+
+    // Reversão automática: se existe troféu/baú desta semana mas o dano real atual é inferior ao HP do Boss
+    try {
+      const hasLocalData = D.ss.length > 0 || (D.races && D.races.length > 0);
+      if (!_claimingBoss && !_rollingBackBoss && !isWeekDeload(curWkNow) && hasLocalData && (hasCurTrophyRem || hasCurClaimsRem)) {
+        const sChk = S(), myChk = getMyWeekStats(sChk);
+        const meRem = players[fbSafeKey(DUO.me)] || players[DUO.me];
+        const meSynced = !!(meRem && +meRem.wk === curWkNow && +meRem.wkXP === myChk.wkXP);
+        if (meSynced) {
+          const pChk = DUO.peer;
+          const pAct = pChk && +pChk.wk === curWkNow;
+          const pXPChk = pAct ? (+pChk.wkXP || 0) : 0;
+          const bothRChk = myChk.wkHasRace && pAct && !!pChk.wkHasRace;
+          const chkTier = getActiveBossTier(curWkNow);
+          const { maxHP: chkMaxHP } = getBossMaxHP(curWkNow, chkTier);
+          const chkDmg = myChk.wkXP + pXPChk + (bothRChk ? 500 : 0);
+          if (chkDmg < chkMaxHP) {
+            const didRb = await duoRollbackBossWeek(curWkNow, data, false);
+            if (didRb) bossRolledBackNow = true;
+          }
+        }
+      }
+    } catch (e) {}
 
     // Importa provas oficiais futuras partilhadas ("Vamos juntos") do Firebase
     const remoteUp = data.upcomingRaces || {};
@@ -8658,7 +8816,8 @@ async function duoPoll(force) {
     const voidChanged = mkVdSig(DUO.tugVoid) !== prevVoidSig;
     const presChanged = mkPrSig(DUO.presence) !== prevPresSig;
     const rxChanged = mkRxSig(DUO.feed) !== prevRxSig;
-    if (trophyChanged || voidChanged || rxChanged || nextActiveTier !== prevActiveTier) {
+    const finalActiveTier = getActiveBossTier(curWkNow);
+    if (bossRolledBackNow || trophyChanged || voidChanged || rxChanged || finalActiveTier !== prevActiveTier) {
       localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
       const nwDuo = chk();
       if (nwDuo.length) { save(); nb(nwDuo); }
@@ -8666,8 +8825,8 @@ async function duoPoll(force) {
     if (V === 'a') {
       DUO.seenTs = Date.now();
       localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
-      if (!typingBet && (hasNewEv || trophyChanged || voidChanged || presChanged || rxChanged || nextActiveTier !== prevActiveTier || (+DUO.bossPressure || 0) !== prevPressure || (DUO.peer && (DUO.peer.ts !== prevPeerTs || (DUO.peer.photo || '') !== prevPeerPhoto)) || DUO.stake !== prevStake)) {
-        if (nextActiveTier !== prevActiveTier) R();
+      if (!typingBet && (bossRolledBackNow || hasNewEv || trophyChanged || voidChanged || presChanged || rxChanged || finalActiveTier !== prevActiveTier || (+DUO.bossPressure || 0) !== prevPressure || (DUO.peer && (DUO.peer.ts !== prevPeerTs || (DUO.peer.photo || '') !== prevPeerPhoto)) || DUO.stake !== prevStake)) {
+        if (bossRolledBackNow || finalActiveTier !== prevActiveTier) R();
         else if (!updateArenaDOM()) R();
       }
     }
@@ -11315,9 +11474,14 @@ function smartMergeObjects(rd, L) {
   const rPeak = (rd.p && +rd.p.peakLc74 > 0) ? +rd.p.peakLc74 : 0;
   const lPeak = (L.p && +L.p.peakLc74 > 0) ? +L.p.peakLc74 : 0;
   if (rPeak || lPeak) pOut.peakLc74 = Math.max(rPeak, lPeak);
+  const rPxTs = +rd.pxTs || 0, lPxTs = +L.pxTs || 0;
+  const pxVal = lPxTs > rPxTs ? (+L.px || 0) : rPxTs > lPxTs ? (+rd.px || 0) : Math.max(+rd.px || 0, +L.px || 0);
+  const pxTsOut = Math.max(rPxTs, lPxTs);
   const rPeak81 = (rd.p && +rd.p.peakXp81 > 0) ? +rd.p.peakXp81 : 0;
   const lPeak81 = (L.p && +L.p.peakXp81 > 0) ? +L.p.peakXp81 : 0;
-  if (rPeak81 || lPeak81) pOut.peakXp81 = Math.max(rPeak81, lPeak81);
+  if (lPxTs > rPxTs) { if (lPeak81) pOut.peakXp81 = lPeak81; else delete pOut.peakXp81; }
+  else if (rPxTs > lPxTs) { if (rPeak81) pOut.peakXp81 = rPeak81; else delete pOut.peakXp81; }
+  else if (rPeak81 || lPeak81) pOut.peakXp81 = Math.max(rPeak81, lPeak81);
   const rOff = (rd.p && rd.p.v81XpOff != null && isFinite(+rd.p.v81XpOff)) ? +rd.p.v81XpOff : null;
   const lOff = (L.p && L.p.v81XpOff != null && isFinite(+L.p.v81XpOff)) ? +L.p.v81XpOff : null;
   if (rOff != null && lOff != null) pOut.v81XpOff = lt >= rt ? lOff : rOff;
@@ -11325,7 +11489,8 @@ function smartMergeObjects(rd, L) {
   return {
     ...rd,
     ...(lt >= rt ? { pm: L.pm, dlw: L.dlw || rd.dlw, dls: L.dls || rd.dls, plans: L.plans || rd.plans, duo: (L.duo && L.duo.url) ? L.duo : rd.duo } : {}),
-    px: Math.max(+rd.px || 0, +L.px || 0),
+    px: pxVal,
+    ...(pxTsOut ? { pxTs: pxTsOut } : {}),
     p: pOut,
     ss: mergedSS,
     ssDel,
@@ -11940,7 +12105,7 @@ function vBkHistHtml() {
 }
 
 const out = t => { $('#io').value = t; $('#io').select(); };
-const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, plans: D.plans, pm: D.pm, px: D.px, wh: D.wh, duo: D.duo }));
+const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
 const xc = () => out('data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n'));
 const cp = () => { const t = $('#io'); t.select(); try { navigator.clipboard.writeText(t.value).catch(() => document.execCommand('copy')); } catch (e) { document.execCommand('copy'); } toast('Copiado'); };
 const fl = i => { const r = new FileReader(); r.onload = () => imp(r.result); r.readAsText(i.files[0]); };
