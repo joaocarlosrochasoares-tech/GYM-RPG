@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.13 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.14 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,15 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.13';
+const APP_VER = 'v9.14';
 const APP_CHANGELOG = {
   ver: APP_VER,
-  date: '29/12/2026',
-  title: 'Foto de Perfil na Liga de Amigos (Pódio, Ranking & Duelos)',
+  date: '30/12/2026',
+  title: 'Fotos no Feed & Notificações + Scanner de Evolução Muscular',
   items: [
-    '📸 Foto de Perfil em ⚙️ Dados: cada jogador pode carregar uma foto da galeria (recorte quadrado e compressão automática leve ~6 KB).',
-    '🏆 Aparece no Pódio Top 3, no Ranking da Liga, nos Duelos 1v1, no Mega-Boss e ao lado do nome quando visitam o teu Herói.',
-    '🛡️ Quem não definir foto continua a aparecer com o mini-avatar da sua Fase.'
+    '📸 Foto de perfil em todo o lado social: Feed da Liga, Atividade e barra ao vivo da Arena de Casal, avisos (toasts) e notificações locais quando a app está aberta.',
+    '🧬 Scanner Muscular evoluído (zero menus novos): alterna entre ⚡ Fadiga (72h) e 🏆 Nível & Evolução dentro do mesmo ecrã.',
+    '⚖️ Equilíbrio físico: níveis e ranks permanentes por músculo (Bronze → Prata → Ouro → Platina → Lendário), tendência de 30 dias e alerta dos pontos mais fracos.'
   ]
 };
 
@@ -75,8 +75,8 @@ if (!D.p || !D.p.kg) D.p = Object.assign({}, P.defaultProfile);
 delete D.p.refKg; delete D.p.peakLc;
 
 /* ===== CACHE DE ESTADO S() ===== */
-let _sCache = null, _sDirty = true, _whSorted = null;
-const invS = () => { _sDirty = true; _sCache = null; _whSorted = null; };
+let _sCache = null, _sDirty = true, _whSorted = null, _muscStatsCache = null;
+const invS = () => { _sDirty = true; _sCache = null; _whSorted = null; _muscStatsCache = null; };
 
 const save = () => {
   invS();
@@ -394,12 +394,23 @@ const td = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toI
 const fd = d => d ? d.slice(8) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4) : '';
 const EX = d => getPlanEx(d).concat((D.cx && D.cx[d]) || []).concat((tmpEx && tmpEx[d]) || []);
 
-function toast(t) {
+function toast(t, avatarMeta) {
   const box = $('#t');
   if (!box) return;
   const e = document.createElement('div');
   e.className = 'toast';
-  e.textContent = t;
+  if (avatarMeta) {
+    e.classList.add('toast-av');
+    const avWrap = document.createElement('span');
+    avWrap.className = 'shrink0';
+    avWrap.innerHTML = renderMiniAvatarHTML(avatarMeta.gender || 'm', avatarMeta.lv || 1, 28, avatarMeta.photo || '');
+    const txt = document.createElement('span');
+    txt.className = 'f1';
+    txt.textContent = t;
+    e.append(avWrap, txt);
+  } else {
+    e.textContent = t;
+  }
   box.append(e);
   setTimeout(() => e.remove(), 4000);
 }
@@ -1423,8 +1434,8 @@ function ap() {
 }
 const tf = x => { if (x === 'video') { scanMode = false; face = 'video'; } else if (scanMode) { scanSide = x; scanSel = ''; } else { face = x; } vis(); };
 
-/* Scanner Muscular (Unificado com todos os exercícios do João e da Midina) */
-let scanMode = false, scanSide = 'frente', scanSel = '';
+/* Scanner Muscular (Fadiga 72h + Nível & Evolução por Músculo) */
+let scanMode = false, scanSide = 'frente', scanSel = '', scanTab = 'fatigue';
 const MUSC_MAP = [
   { rx: /supino|flexao|flexoes/, p: ['peito'], s: ['ombros', 'triceps'] },
   { rx: /ombro|desenvolvimento|press|elevacao lateral/, p: ['ombros'], s: ['triceps'] },
@@ -1444,8 +1455,78 @@ const MUSC_MAP = [
 ];
 const MUSC_CAP = {
   costas: 8, peito: 8, quadriceps: 9, isquios: 8, gluteos: 8,
-  ombros: 6, biceps: 6, triceps: 6, core: 6, lombar: 6, gemeos: 6
+  ombros: 6, biceps: 6, triceps: 6, core: 6, lombar: 6, gemeos: 6, antebracos: 6
 };
+const MUSC_NAMES = {
+  peito: 'Peito', costas: 'Costas', ombros: 'Ombros', biceps: 'Bíceps', triceps: 'Tríceps',
+  antebracos: 'Antebraços', core: 'Core / Abdómen', lombar: 'Lombar',
+  quadriceps: 'Quadríceps', isquios: 'Isquiotibiais', gluteos: 'Glúteos', gemeos: 'Gémeos'
+};
+// Escala de XP por tamanho do músculo para permitir equilíbrio justo entre grandes e pequenos grupos
+const MUSC_LV_SCALE = {
+  peito: 1.0, costas: 1.0, quadriceps: 1.0,
+  ombros: 0.7, isquios: 0.7, gluteos: 0.7,
+  biceps: 0.5, triceps: 0.5, core: 0.5, lombar: 0.5, gemeos: 0.5, antebracos: 0.5
+};
+const MUSC_RANKS = [
+  { min: 20, label: 'Lendário', ico: '👑', col: '#c084fc' },
+  { min: 15, label: 'Platina',  ico: '💎', col: '#38bdf8' },
+  { min: 10, label: 'Ouro',     ico: '🥇', col: '#ffd166' },
+  { min: 5,  label: 'Prata',    ico: '🥈', col: '#cbd5e1' },
+  { min: 1,  label: 'Bronze',   ico: '🥉', col: '#cd7f32' }
+];
+const getMuscRank = lv => MUSC_RANKS.find(r => lv >= r.min) || MUSC_RANKS[MUSC_RANKS.length - 1];
+const muscCumXP = (lv, sc) => { const n = Math.max(0, lv - 1); return (250 * n + 80 * n * n) * sc; };
+const muscLvFromXP = (xp, sc) => {
+  const eff = Math.max(0, xp) / (sc || 1);
+  return Math.min(50, Math.floor((Math.sqrt(250 * 250 + 4 * 80 * eff) - 250) / 160 + 1e-9) + 1);
+};
+
+function getExerciseMuscleTargets(exName) {
+  const n = nz(exName);
+  const targets = {};
+  const clsM = CLASS_BY_NORM[n];
+  if (clsM) {
+    (clsM.p || []).forEach(id => { targets[id] = 1; });
+    (clsM.s || []).forEach(id => { if (!targets[id]) targets[id] = 0.4; });
+    return targets;
+  }
+  MUSC_MAP.forEach(m => {
+    if (!m.rx.test(n)) return;
+    m.p.forEach(id => { targets[id] = 1; });
+    m.s.forEach(id => { if (!targets[id]) targets[id] = 0.4; });
+  });
+  return targets;
+}
+
+function getAllScannerZoneEntries() {
+  const seen = new Map();
+  ['frente', 'costas'].forEach(side => {
+    ((P.muscleZones && P.muscleZones[side]) || []).forEach(z => {
+      if (z && z.id && !seen.has(z.id)) seen.set(z.id, { id: z.id, name: z.n || MUSC_NAMES[z.id] || z.id, side });
+    });
+  });
+  if (!seen.size) {
+    Object.keys(MUSC_NAMES).forEach(id => {
+      const side = ['costas', 'isquios', 'gluteos', 'lombar', 'triceps', 'gemeos'].includes(id) ? 'costas' : 'frente';
+      seen.set(id, { id, name: MUSC_NAMES[id], side });
+    });
+  }
+  return [...seen.values()];
+}
+
+function getMuscleZoneName(id) {
+  const hit = getAllScannerZoneEntries().find(z => z.id === id);
+  return hit ? hit.name : (MUSC_NAMES[id] || id);
+}
+
+function findMuscleZoneSide(id) {
+  const mz = P.muscleZones || {};
+  if ((mz[scanSide] || []).some(z => z.id === id)) return scanSide;
+  const other = scanSide === 'frente' ? 'costas' : 'frente';
+  if ((mz[other] || []).some(z => z.id === id)) return other;
+  return ['costas', 'isquios', 'gluteos', 'lombar', 'triceps', 'gemeos'].includes(id) ? 'costas' : 'frente';
+}
 
 function getMuscleFatigue() {
   const now = Date.now(), st = {};
@@ -1454,37 +1535,261 @@ function getMuscleFatigue() {
     if (hrs < 0 || hrs > 72) return;
     const decay = Math.max(0, 1 - hrs / 72);
     (s.ex || []).forEach(e => {
-      const n = nz(e.n);
+      const targets = getExerciseMuscleTargets(e.n);
       const sets = Math.max(1, (e.s || []).length);
       const effSets = car(e.n) ? Math.max(sets, 4) : sets;
-      const clsM = CLASS_BY_NORM[n];
-      if (clsM) {
-        const applyC = (id, mult) => {
-          const cap = MUSC_CAP[id] || 8;
-          const add = ((effSets * mult) / cap) * decay;
-          if (!st[id]) st[id] = { load: 0, hrs: Math.round(hrs), ex: e.n };
-          st[id].load = Math.min(1, st[id].load + add);
-          if (hrs < st[id].hrs) { st[id].hrs = Math.round(hrs); st[id].ex = e.n; }
-        };
-        (clsM.p || []).forEach(id => applyC(id, 1));
-        (clsM.s || []).forEach(id => applyC(id, 0.4));
-        return;
-      }
-      MUSC_MAP.forEach(m => {
-        if (!m.rx.test(n)) return;
-        const apply = (id, mult) => {
-          const cap = MUSC_CAP[id] || 8;
-          const add = ((effSets * mult) / cap) * decay;
-          if (!st[id]) st[id] = { load: 0, hrs: Math.round(hrs), ex: e.n };
-          st[id].load = Math.min(1, st[id].load + add);
-          if (hrs < st[id].hrs) { st[id].hrs = Math.round(hrs); st[id].ex = e.n; }
-        };
-        m.p.forEach(id => apply(id, 1));
-        m.s.forEach(id => apply(id, 0.4));
+      Object.entries(targets).forEach(([id, mult]) => {
+        const cap = MUSC_CAP[id] || 8;
+        const add = ((effSets * mult) / cap) * decay;
+        if (!st[id]) st[id] = { load: 0, hrs: Math.round(hrs), ex: e.n };
+        st[id].load = Math.min(1, st[id].load + add);
+        if (hrs < st[id].hrs) { st[id].hrs = Math.round(hrs); st[id].ex = e.n; }
       });
     });
   });
   return st;
+}
+
+function getMuscleStats() {
+  if (_muscStatsCache) return _muscStatsCache;
+  const todayStr = td(), T = dnum(todayStr), bm = bossMult();
+  const raw = {};
+  const ensure = id => {
+    if (!raw[id]) raw[id] = { id, name: getMuscleZoneName(id), xp: 0, xp30: 0, xpPrev30: 0, vol: 0, sets: 0, dates: new Set(), lastD: '', lastEx: '', exXp: {} };
+    return raw[id];
+  };
+  const zoneEntries = getAllScannerZoneEntries();
+  zoneEntries.forEach(z => ensure(z.id));
+
+  D.ss.forEach(s => {
+    if (!s || !s.d) return;
+    const dN = dnum(s.d);
+    const daysAgo = isFinite(dN) ? Math.max(0, T - dN) : 9999;
+    const in30 = daysAgo <= 30;
+    const inPrev30 = daysAgo > 30 && daysAgo <= 60;
+    const sKg = swt(s);
+    (s.ex || []).forEach(e => {
+      const targets = getExerciseMuscleTargets(e.n);
+      const tKeys = Object.keys(targets);
+      if (!tKeys.length) return;
+      const eXp = Math.max(0, xpE(e, sKg)) * bm;
+      const eVol = Math.max(0, volE(e, sKg));
+      const eSets = Math.max(1, (e.s || []).length);
+      tKeys.forEach(id => {
+        const mult = targets[id];
+        const m = ensure(id);
+        const addXp = eXp * mult;
+        m.xp += addXp;
+        m.vol += eVol * mult;
+        m.sets += Math.round(eSets * mult * 10) / 10;
+        m.dates.add(s.d);
+        if (in30) m.xp30 += addXp;
+        else if (inPrev30) m.xpPrev30 += addXp;
+        if (!m.lastD || s.d >= m.lastD) { m.lastD = s.d; m.lastEx = e.n; }
+        m.exXp[e.n] = (m.exXp[e.n] || 0) + addXp;
+      });
+    });
+  });
+
+  // Inclui provas oficiais concluídas nas pernas / gémeos / glúteos
+  const sObj = S();
+  ((sObj.racesMeta && sObj.racesMeta.list) || []).forEach(r => {
+    if (!r || !r.d) return;
+    const rInfo = (sObj.racesMeta && sObj.racesMeta.map.get(r)) || {};
+    const rXp = Math.max(0, +rInfo.xp || 0) * bm;
+    if (!(rXp > 0)) return;
+    const dN = dnum(r.d);
+    const daysAgo = isFinite(dN) ? Math.max(0, T - dN) : 9999;
+    const in30 = daysAgo <= 30;
+    const inPrev30 = daysAgo > 30 && daysAgo <= 60;
+    const targets = getExerciseMuscleTargets('corrida');
+    Object.entries(targets).forEach(([id, mult]) => {
+      const m = ensure(id);
+      const addXp = rXp * mult;
+      m.xp += addXp;
+      m.dates.add(r.d);
+      if (in30) m.xp30 += addXp;
+      else if (inPrev30) m.xpPrev30 += addXp;
+      if (!m.lastD || r.d >= m.lastD) { m.lastD = r.d; m.lastEx = r.name || 'Prova Oficial'; }
+      const exLbl = r.name || 'Prova Oficial';
+      m.exXp[exLbl] = (m.exXp[exLbl] || 0) + addXp;
+    });
+  });
+
+  const byId = {};
+  Object.values(raw).forEach(m => {
+    const sc = MUSC_LV_SCALE[m.id] || 0.7;
+    const xp = Math.round(m.xp);
+    const lv = muscLvFromXP(xp, sc);
+    const c0 = muscCumXP(lv, sc), c1 = muscCumXP(lv + 1, sc);
+    const pct = lv >= 50 ? 100 : Math.min(100, Math.max(0, Math.round(((xp - c0) / Math.max(1, c1 - c0)) * 100)));
+    const remXp = lv >= 50 ? 0 : Math.max(0, Math.round(c1 - xp));
+    const rank = getMuscRank(lv);
+    const topPair = Object.entries(m.exXp).sort((a, b) => b[1] - a[1])[0];
+    const xp30 = Math.round(m.xp30), xpPrev30 = Math.round(m.xpPrev30);
+    let deltaPct = null, trendTxt = 'Inativo 30d', trendCls = 't-mut';
+    if (xpPrev30 > 0) {
+      deltaPct = Math.round(((xp30 - xpPrev30) / xpPrev30) * 100);
+      if (deltaPct > 0) { trendTxt = `▲ +${deltaPct}% (30d)`; trendCls = 't-acc'; }
+      else if (deltaPct < 0) { trendTxt = `▼ ${deltaPct}% (30d)`; trendCls = 't-red'; }
+      else { trendTxt = '= Estável (30d)'; trendCls = 't-dim'; }
+    } else if (xp30 > 0) {
+      trendTxt = '🔥 Ativo (30d)'; trendCls = 't-acc';
+    }
+    byId[m.id] = {
+      id: m.id, name: m.name, xp, effXp: Math.round(xp / sc), xp30, xpPrev30,
+      vol: Math.round(m.vol), sets: Math.round(m.sets), sessions: m.dates.size,
+      lastD: m.lastD, lastEx: m.lastEx, topEx: topPair ? topPair[0] : '',
+      lv, pct, remXp, rank, deltaPct, trendTxt, trendCls
+    };
+  });
+
+  const ranked = zoneEntries.map(z => byId[z.id]).filter(Boolean)
+    .sort((a, b) => (b.lv - a.lv) || (b.effXp - a.effXp));
+  const avgLv = ranked.length ? Math.round((ranked.reduce((a, x) => a + x.lv, 0) / ranked.length) * 10) / 10 : 1;
+  const strongest = ranked[0] || null;
+  const weakest = ranked[ranked.length - 1] || null;
+  const maxLv = strongest ? strongest.lv : 1;
+  const minLv = weakest ? weakest.lv : 1;
+  const balancePct = maxLv > 1 ? Math.round((minLv / maxLv) * 100) : (strongest && strongest.xp > 0 ? 100 : 0);
+
+  _muscStatsCache = { byId, ranked, avgLv, strongest, weakest, maxLv, minLv, balancePct };
+  return _muscStatsCache;
+}
+
+function setScanTab(tab) {
+  scanTab = tab === 'level' ? 'level' : 'fatigue';
+  renderScanner();
+}
+
+function focusMuscle(id) {
+  if (!id) return;
+  scanSel = id;
+  const targetSide = findMuscleZoneSide(id);
+  if (targetSide !== scanSide) {
+    scanSide = targetSide;
+    vis();
+  } else {
+    renderScanner();
+  }
+}
+
+function openMuscleRankModal() {
+  const ms = getMuscleStats();
+  const old = $('#muscRankModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'muscRankModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:420px;max-height:88vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">🧬 Evolução Física</div>
+        <div class="t-lg fw-b hud-font">Nível por Grupo Muscular</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('muscRankModal').remove()">✕</button>
+    </div>
+    <div class="g3 tc">
+      <div class="subbox" style="padding:7px 4px">
+        <div class="t-xxs t-dim">Equilíbrio</div>
+        <div class="t-sm fw-b ${ms.balancePct >= 65 ? 't-acc' : 't-gold'} hud-font num mt1">${ms.balancePct}%</div>
+      </div>
+      <div class="subbox" style="padding:7px 4px">
+        <div class="t-xxs t-dim">Nível Médio</div>
+        <div class="t-sm fw-b t-soft hud-font num mt1">Nv ${fm(ms.avgLv)}</div>
+      </div>
+      <div class="subbox" style="padding:7px 4px">
+        <div class="t-xxs t-dim">A Focar</div>
+        <div class="t-xs fw-b t-gold trunc mt1">${ms.weakest ? esc(ms.weakest.name) : '—'}</div>
+      </div>
+    </div>
+    <div class="col-sm">
+      ${ms.ranked.map((m, idx) => {
+        const isWeak = ms.maxLv >= 4 && (m.id === (ms.weakest && ms.weakest.id) || m.lv <= ms.avgLv - 2);
+        return `<button type="button" class="musc-rank-row ${isWeak ? 'musc-rank-weak' : ''}" onclick="document.getElementById('muscRankModal').remove();scanMode=true;scanTab='level';focusMuscle('${jsEsc(m.id)}')">
+          <div class="row-between">
+            <span class="t-xs fw-b trunc">${idx + 1}. ${esc(m.name)}${isWeak ? ' <span class="t-gold t-xxs">⚠️ focar</span>' : ''}</span>
+            <span class="musc-rank-badge" style="color:${m.rank.col};border-color:${m.rank.col}55">${m.rank.ico} ${m.rank.label} · Nv ${m.lv}</span>
+          </div>
+          <div class="scan-musc-bar"><div class="scan-musc-fill" style="width:${m.pct}%;background:${m.rank.col}"></div></div>
+          <div class="row-between t-xxs mt1 num">
+            <span class="t-dim">${m.sessions} sessões · ${fx(m.xp)} XP</span>
+            <span class="${m.trendCls} fw-b">${m.trendTxt}</span>
+          </div>
+        </button>`;
+      }).join('')}
+    </div>
+    <div class="t-xxs t-mut tc">Toca num músculo para o destacar no Scanner.</div>
+    <button class="b btn-sm btn-full" onclick="document.getElementById('muscRankModal').remove()">Fechar</button>
+  </div>`;
+  document.body.append(o);
+}
+
+function renderScanHudHTML(fat, ms) {
+  const topBar = `<div class="scan-hud-tabs">
+    <button type="button" class="scan-tab-btn ${scanTab === 'fatigue' ? 'on' : ''}" onclick="setScanTab('fatigue')">⚡ Fadiga 72h</button>
+    <button type="button" class="scan-tab-btn ${scanTab === 'level' ? 'on' : ''}" onclick="setScanTab('level')">🏆 Nível &amp; Evolução</button>
+    <button type="button" class="scan-chip-btn" onclick="openMuscleRankModal()" title="Ver todos os músculos">📋</button>
+  </div>`;
+
+  if (!scanSel) {
+    if (scanTab === 'level') {
+      const s = ms.strongest, w = ms.weakest;
+      return `${topBar}<div class="row-between t-xxs mt1">
+        <span>⚖️ Equilíbrio: <b class="${ms.balancePct >= 65 ? 't-acc' : 't-gold'} num">${ms.balancePct}%</b> · Média <b class="num">Nv ${fm(ms.avgLv)}</b></span>
+        <span class="t-dim">Toca num músculo</span>
+      </div>
+      ${(s && w && s.id !== w.id) ? `<div class="g2 mt1" style="gap:5px">
+        <button type="button" class="scan-mini-pick" onclick="focusMuscle('${jsEsc(s.id)}')">
+          <span class="t-xxs t-dim">👑 Mais forte</span>
+          <b class="t-xxs trunc" style="color:${s.rank.col}">${esc(s.name)} · Nv ${s.lv}</b>
+        </button>
+        <button type="button" class="scan-mini-pick warn" onclick="focusMuscle('${jsEsc(w.id)}')">
+          <span class="t-xxs t-dim">⚠️ Ponto a focar</span>
+          <b class="t-xxs t-gold trunc">${esc(w.name)} · Nv ${w.lv}</b>
+        </button>
+      </div>` : `<div class="t-xxs t-dim mt1">Regista treinos para mapear a evolução de cada músculo.</div>`}`;
+    }
+    return `${topBar}<div class="row-between mt1"><span><b>${scanSide === 'frente' ? 'Frente' : 'Costas'}</b> · Toca num músculo</span><span class="t-xxs t-dim">🔴 Fadiga · 🟢 100%</span></div>`;
+  }
+
+  const mName = getMuscleZoneName(scanSel);
+  const info = fat[scanSel];
+  const rec = info ? Math.max(5, Math.round((1 - info.load) * 100)) : 100;
+  const st = ms.byId[scanSel];
+
+  if (scanTab === 'level' && st) {
+    const isWeak = ms.maxLv >= 4 && (st.id === (ms.weakest && ms.weakest.id) || st.lv <= ms.avgLv - 2);
+    return `${topBar}
+    <div class="row-between mt1">
+      <div class="row" style="gap:5px;min-width:0">
+        <button type="button" class="scan-back-btn" onclick="scanSel='';renderScanner()" title="Voltar">↩</button>
+        <b class="t-xs trunc">${esc(mName)}</b>
+      </div>
+      <span class="musc-rank-badge" style="color:${st.rank.col};border-color:${st.rank.col}66">${st.rank.ico} ${st.rank.label} · Nv ${st.lv}</span>
+    </div>
+    <div class="scan-musc-bar"><div class="scan-musc-fill" style="width:${st.pct}%;background:${st.rank.col}"></div></div>
+    <div class="row-between t-xxs mt1 num">
+      <span class="t-dim">${st.sessions} sess. · ${fx(st.xp)} XP${st.remXp ? ` (−${fx(st.remXp)} próx.)` : ''}</span>
+      <span class="${st.trendCls} fw-b">${st.trendTxt}</span>
+    </div>
+    ${st.topEx ? `<div class="t-xxs t-dim mt1 trunc">🏋️ Principal: <b>${esc(st.topEx)}</b>${isWeak ? ' · <span class="t-gold fw-b">⚠️ Focar equilíbrio</span>' : ''}</div>` : ''}`;
+  }
+
+  const col = rec < 40 ? 't-red' : rec < 70 ? 't-gold' : 't-acc';
+  return `${topBar}
+  <div class="row-between mt1">
+    <div class="row" style="gap:5px;min-width:0">
+      <button type="button" class="scan-back-btn" onclick="scanSel='';renderScanner()" title="Voltar">↩</button>
+      <b class="t-xs trunc">${esc(mName)}</b>
+    </div>
+    <b class="${col} num">${rec}% recuperado</b>
+  </div>
+  <div class="row-between t-xxs t-dim mt1">
+    <span class="trunc">${info ? `Último: ${esc(info.ex)} (há ~${info.hrs}h)` : 'Pronto para carga máxima (72h)'}</span>
+    ${st ? `<button type="button" class="scan-lv-link shrink0" style="color:${st.rank.col}" onclick="setScanTab('level')">${st.rank.ico} Nv ${st.lv} ▸</button>` : ''}
+  </div>`;
 }
 
 function renderScanner() {
@@ -1499,30 +1804,38 @@ function renderScanner() {
   svg.classList.remove('hidden'); hud.classList.remove('hidden');
   if (elF) elF.classList.add('scan-img');
   if (elB) elB.classList.add('scan-img');
-  const fat = getMuscleFatigue(), zones = P.muscleZones[scanSide] || [];
+  const fat = getMuscleFatigue(), ms = getMuscleStats(), zones = (P.muscleZones && P.muscleZones[scanSide]) || [];
   let defs = '<defs>', shapes = '';
   zones.forEach(z => {
-    const info = fat[z.id], rec = info ? Math.max(5, Math.round((1 - info.load) * 100)) : 100;
-    const col = rec < 40 ? '#ff3b5c' : rec < 70 ? '#ff9f1c' : rec < 90 ? '#ffd166' : P.accentHex;
-    const op = rec >= 95 ? '.28' : '.85';
-    defs += `<radialGradient id="g_${z.id}"><stop offset="0%" stop-color="${col}" stop-opacity="${op}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
+    let col, op, isWeak = false;
+    if (scanTab === 'level') {
+      const st = ms.byId[z.id];
+      const lv = st ? st.lv : 1;
+      col = st ? st.rank.col : '#cd7f32';
+      op = (!st || st.xp === 0) ? '.24' : lv >= 15 ? '.92' : lv >= 10 ? '.84' : lv >= 5 ? '.68' : '.52';
+      isWeak = ms.maxLv >= 4 && st && (st.id === (ms.weakest && ms.weakest.id) || st.lv <= ms.avgLv - 2);
+    } else {
+      const info = fat[z.id], rec = info ? Math.max(5, Math.round((1 - info.load) * 100)) : 100;
+      col = rec < 40 ? '#ff3b5c' : rec < 70 ? '#ff9f1c' : rec < 90 ? '#ffd166' : P.accentHex;
+      op = rec >= 95 ? '.28' : '.85';
+    }
+    const isSel = scanSel === z.id;
+    defs += `<radialGradient id="g_${z.id}"><stop offset="0%" stop-color="${col}" stop-opacity="${isSel ? '0.98' : op}"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></radialGradient>`;
+    const ring = isSel
+      ? ` stroke="#ffffff" stroke-width="1.4" stroke-opacity="0.9"`
+      : (isWeak && scanTab === 'level' ? ` stroke="#ff4d6d" stroke-width="1.2" stroke-dasharray="3 2" stroke-opacity="0.78"` : '');
     z.pts.forEach(([cx, cy, r]) => {
-      shapes += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#g_${z.id})" class="hot-pt" onclick="pickMusc('${jsEsc(z.id)}','${jsEsc(z.n)}',${rec},'${info ? jsEsc(info.ex) : ''}','${info ? info.hrs : 0}')"/>`;
+      shapes += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#g_${z.id})"${ring} class="hot-pt" onclick="pickMusc('${jsEsc(z.id)}')"/>`;
     });
   });
   defs += '</defs>';
   svg.innerHTML = defs + shapes;
-  if (!scanSel) {
-    hud.innerHTML = `<div class="row-between"><span>🧬 <b>Scanner (${scanSide === 'frente' ? 'Frente' : 'Costas'})</b> · Toca num músculo</span><span class="t-xxs t-dim">🔴 Fadiga · 🟢 100%</span></div>`;
-  }
+  hud.innerHTML = renderScanHudHTML(fat, ms);
 }
 
-function pickMusc(id, name, rec, ex, hrs) {
+function pickMusc(id) {
   scanSel = id;
-  const hud = $('#scanHud');
-  if (!hud) return;
-  const col = rec < 40 ? 't-red' : rec < 70 ? 't-gold' : 't-acc';
-  hud.innerHTML = `<div class="row-between"><b>${name}</b><b class="${col}">${rec}% recuperado</b></div><div class="t-xxs t-dim">${ex ? `Último impacto: ${ex} (há ~${hrs}h)` : 'Pronto para carga máxima nas últimas 72h'}</div>`;
+  renderScanner();
 }
 
 function toggleScan() {
@@ -2108,6 +2421,63 @@ function getRunStatsSnapshot() {
   };
 }
 
+
+function getPlayerAvatarMeta(scope, who, slug) {
+  const wNorm = nz(who || '');
+  if (wNorm === 'sistema') return null;
+  const myS = getMySlug();
+  const myName = DUO.me || P.defaultName;
+  if ((slug && slug === myS) || (!slug && wNorm && wNorm === nz(myName))) {
+    return {
+      slug: myS,
+      gender: P.isMidina ? 'f' : 'm',
+      lv: S().lv,
+      photo: (D.p && D.p.photo) || '',
+      isMe: true
+    };
+  }
+  const lgPlayers = LEAGUE.players || {};
+  let match = (slug && lgPlayers[slug]) || null;
+  let matchSlug = (slug && match) ? slug : '';
+  if (!match && wNorm) {
+    const found = Object.entries(lgPlayers).find(([, p]) => p && nz(p.name) === wNorm);
+    if (found) { matchSlug = found[0]; match = found[1]; }
+  }
+  const peer = DUO.peer;
+  const peerMatch = peer && peer.name && (nz(peer.name) === wNorm || (slug && slugify(peer.name) === slug) || (scope === 'couple' && !match));
+  const best = (scope === 'couple' && peerMatch)
+    ? Object.assign({}, match || {}, peer, (!peer.photo && match && match.photo ? { photo: match.photo } : {}))
+    : Object.assign({}, (peerMatch ? peer : {}), match || {}, (match && !match.photo && peerMatch && peer.photo ? { photo: peer.photo } : {}));
+  if (!best || (!best.name && !matchSlug && !peerMatch)) {
+    const fallbackF = scope === 'couple' && !P.isFriendsApp && !P.isMidina;
+    return { slug: slug || '', gender: fallbackF ? 'f' : 'm', lv: 1, photo: '', isMe: false };
+  }
+  const inferredF = (matchSlug === 'midina' || wNorm === 'midina' || (scope === 'couple' && !P.isFriendsApp && !P.isMidina));
+  return {
+    slug: matchSlug || best.slug || slug || '',
+    gender: best.gender ? (best.gender === 'f' ? 'f' : 'm') : (inferredF ? 'f' : 'm'),
+    lv: Math.max(1, +best.lv || 1),
+    photo: best.photo || '',
+    isMe: false
+  };
+}
+
+function renderFeedAvatarHTML(scope, who, slug, size, sysIco) {
+  const sz = size || 26;
+  const m = getPlayerAvatarMeta(scope, who, slug);
+  if (!m) {
+    return `<span class="feed-sys-ico" style="width:${sz}px;height:${sz}px">${sysIco || '⚡'}</span>`;
+  }
+  const clickCall = m.isMe
+    ? `openVisitHeroModal('me','')`
+    : (scope === 'league' && m.slug
+        ? `openVisitHeroModal('league','${jsEsc(m.slug)}')`
+        : (scope === 'couple' ? `openVisitHeroModal('couple','${jsEsc(who || '')}')` : ''));
+  const avHtml = renderMiniAvatarHTML(m.gender, m.lv, sz, m.photo);
+  if (!clickCall) return avHtml;
+  return `<button type="button" class="feed-av-btn shrink0" onclick="event.stopPropagation();event.preventDefault();${clickCall}" title="Ver Herói de ${esc(who || 'Atleta')}">${avHtml}</button>`;
+}
+
 function renderMiniAvatarHTML(gender, lv, size, photo) {
   const av = getRemoteAvatarInfo(gender === 'f' ? 'f' : 'm', Math.max(1, +lv || 1));
   const sz = size || 30;
@@ -2684,7 +3054,7 @@ function vHero() {
       <button id="btnV" onclick="tf('video')">▶ VÍDEO</button>
       <button id="btnF" onclick="tf('frente')">FRENTE</button>
       <button id="btnC" onclick="tf('costas')">COSTAS</button>
-      <button id="btnS" onclick="toggleScan()">🧬 FADIGA</button>
+      <button id="btnS" onclick="toggleScan()">🧬 SCAN</button>
     </div>
 
     <div class="mt2 tl">
@@ -7006,8 +7376,9 @@ function renderLivePresenceHTML() {
   if (!pres) return '';
   const mins = Math.max(1, Math.round((Date.now() - (+pres.ts || 0)) / 60000));
   return `<div class="ar-live-bar">
-    <div class="row" style="gap:7px;min-width:0">
+    <div class="row" style="gap:8px;min-width:0">
       <span class="ar-live-dot"></span>
+      ${renderFeedAvatarHTML('couple', pres.who, '', 28)}
       <div class="t-xs trunc"><b>${esc(pres.who)}</b> está a treinar agora <span class="t-dim">(${esc(pres.day || 'Treino')} · há ${mins}m)</span></div>
     </div>
     <button class="b btn-xs shrink0" onclick="duoSendSupportBuff(this)">⚡ Dar Buff</button>
@@ -7720,8 +8091,9 @@ function renderFeedPanelHTML() {
   return DUO.feed.slice(0, 10).map(e => {
     const isTextEv = (e.type === 'taunt' || e.type === 'boss' || e.type === 'tugvoid' || e.type === 'race' || e.type === 'buff');
     const rxHtml = renderFeedRxHTML('couple', e);
+    const avHtml = renderFeedAvatarHTML('couple', e.who, e.slug, 26, e.type === 'boss' ? '🐉' : '⚡');
     if (isTextEv) {
-      return `<div class="feed-text-wrap"><div class="row-between"><span class="trunc t-xs">${esc(e.text)}</span><span class="t-xxs t-mut shrink0">${fd(e.d || td())}</span></div>${rxHtml}</div>`;
+      return `<div class="feed-text-wrap"><div class="feed-text-row">${avHtml}<span class="f1 t-xs" style="min-width:0;line-height:1.35">${esc(e.text)}</span><span class="t-xxs t-mut shrink0">${fd(e.d || td())}</span></div>${rxHtml}</div>`;
     }
     const exList = getFeedWorkoutExercises(e);
     const tsKey = String(e.ts || (e.d + '_' + e.who + '_' + e.day));
@@ -7731,7 +8103,7 @@ function renderFeedPanelHTML() {
 
     return `<div class="feed-wk-wrap"><details class="feed-wk" ${isOpen ? 'open' : ''} ontoggle="toggleFeedOpen('${jsEsc(tsKey)}', this.open)">
       <summary>
-        <span class="trunc"><b>${esc(e.who)}</b> · <b class="t-acc">${esc(e.day)}</b> <span class="t-dim">(${sumDet})</span>${e.pr ? ' 🏅' : ''}</span>
+        <span class="feed-sum-left">${avHtml}<span class="trunc"><b>${esc(e.who)}</b> · <b class="t-acc">${esc(e.day)}</b> <span class="t-dim">(${sumDet})</span>${e.pr ? ' 🏅' : ''}</span></span>
         <span class="row shrink0" style="gap:6px">
           <span class="t-xxs t-mut">${fd(e.d || td())}</span>
           <span class="feed-arrow" aria-hidden="true">▾</span>
@@ -7977,6 +8349,7 @@ async function duoPoll(force) {
     const mkPrSig = obj => Object.entries(obj || {}).map(([k, v]) => `${k}:${v && v.ts || 0}`).join('|');
     const mkRxSig = arr => (arr || []).slice(0, 10).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}`).join('|');
     const prevPeerTs = DUO.peer ? DUO.peer.ts : 0;
+    const prevPeerPhoto = DUO.peer ? (DUO.peer.photo || '') : '';
     const prevStake = DUO.stake;
     const curWkNow = wkn(dnum(td()));
     const prevActiveTier = getActiveBossTier(curWkNow);
@@ -8150,9 +8523,13 @@ async function duoPoll(force) {
           const det = fmtEvDet(latestPartnerEv.vol, latestPartnerEv.km, latestPartnerEv.min, true);
           msg = `⚔️ ${latestPartnerEv.who} acabou de registar ${latestPartnerEv.day} (${det} · +${fx(latestPartnerEv.xp)} XP)${latestPartnerEv.pr ? ' 🏅 RECORDE!' : ''}!`;
         }
-        toast(msg);
+        const evMeta = getPlayerAvatarMeta('couple', latestPartnerEv.who, latestPartnerEv.slug);
+        toast(msg, evMeta);
         if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('GYM RPG · Arena de Casal', { body: msg, icon: P.isFriendsApp ? '/GYM-RPG/icon-192.png' : 'icon-192.png' });
+          const fallbackIcon = P.isFriendsApp ? '/GYM-RPG/icon-192.png' : 'icon-192.png';
+          const notifIcon = (evMeta && evMeta.photo) ? evMeta.photo : fallbackIcon;
+          try { new Notification('GYM RPG · Arena de Casal', { body: msg, icon: notifIcon }); }
+          catch (e) { try { new Notification('GYM RPG · Arena de Casal', { body: msg, icon: fallbackIcon }); } catch (e2) {} }
         }
       }
     }
@@ -8169,7 +8546,7 @@ async function duoPoll(force) {
     if (V === 'a') {
       DUO.seenTs = Date.now();
       localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
-      if (!typingBet && (hasNewEv || trophyChanged || voidChanged || presChanged || rxChanged || nextActiveTier !== prevActiveTier || (+DUO.bossPressure || 0) !== prevPressure || (DUO.peer && DUO.peer.ts !== prevPeerTs) || DUO.stake !== prevStake)) {
+      if (!typingBet && (hasNewEv || trophyChanged || voidChanged || presChanged || rxChanged || nextActiveTier !== prevActiveTier || (+DUO.bossPressure || 0) !== prevPressure || (DUO.peer && (DUO.peer.ts !== prevPeerTs || (DUO.peer.photo || '') !== prevPeerPhoto)) || DUO.stake !== prevStake)) {
         if (nextActiveTier !== prevActiveTier) R();
         else if (!updateArenaDOM()) R();
       }
@@ -9142,6 +9519,8 @@ async function leaguePoll(force) {
     const prevFeedTs = LEAGUE.feed && LEAGUE.feed[0] ? +LEAGUE.feed[0].ts : 0;
     const prevPCount = Object.keys(LEAGUE.players || {}).length;
     const mkLgRxSig = arr => (arr || []).slice(0, 12).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}`).join('|');
+    const mkLgPhotoSig = obj => Object.entries(obj || {}).map(([k, p]) => `${k}:${p && p.photo ? p.photo.length : 0}:${p && p.photo ? p.photo.slice(-12) : ''}`).join('|');
+    const prevPhotoSig = mkLgPhotoSig(LEAGUE.players);
     const prevRxSig = mkLgRxSig(LEAGUE.feed);
     const prevMbSig = JSON.stringify(LEAGUE.megaboss || {});
     const prevDuelsSig = JSON.stringify(LEAGUE.duels || {});
@@ -9198,7 +9577,14 @@ async function leaguePoll(force) {
       LEAGUE.lastTs = +latestOther.ts;
       if (!first && V !== 'a') {
         const msg = latestOther.text || `🏆 Liga: ${latestOther.who} concluiu ${latestOther.day} (+${fx(latestOther.xp || 0)} XP)`;
-        toast(msg);
+        const lgMeta = getPlayerAvatarMeta('league', latestOther.who, latestOther.slug);
+        toast(msg, lgMeta);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const fallbackIcon = P.isFriendsApp ? '/GYM-RPG/icon-192.png' : 'icon-192.png';
+          const notifIcon = (lgMeta && lgMeta.photo) ? lgMeta.photo : fallbackIcon;
+          try { new Notification('GYM RPG · Liga de Amigos', { body: msg, icon: notifIcon }); }
+          catch (e) { try { new Notification('GYM RPG · Liga de Amigos', { body: msg, icon: fallbackIcon }); } catch (e2) {} }
+        }
       }
     }
     // Inicializa/congela o Mega-Boss do mês atual (a partir de 2027-01) e trata fuga do mês anterior
@@ -9210,7 +9596,8 @@ async function leaguePoll(force) {
       const rxChanged = mkLgRxSig(LEAGUE.feed) !== prevRxSig;
       const mbChanged = JSON.stringify(LEAGUE.megaboss || {}) !== prevMbSig;
       const duelsChanged = JSON.stringify(LEAGUE.duels || {}) !== prevDuelsSig;
-      if (force || rxChanged || mbChanged || duelsChanged || newFeedTs !== prevFeedTs || Object.keys(LEAGUE.players).length !== prevPCount) {
+      const photoChanged = mkLgPhotoSig(LEAGUE.players) !== prevPhotoSig;
+      if (force || rxChanged || mbChanged || duelsChanged || photoChanged || newFeedTs !== prevFeedTs || Object.keys(LEAGUE.players).length !== prevPCount) {
         const restBox = $('#leagueRestWrap');
         if (restBox) {
           if (lgSub === 'raid' && $('#mbStage')) updateMegaBossDOM();
@@ -9296,8 +9683,9 @@ function renderLeagueFeedHTML() {
   if (!list.length) return `<div class="t-xs t-mut">Ainda sem atividade na Liga esta semana.</div>`;
   return list.map(e => {
     const rxHtml = renderFeedRxHTML('league', e);
+    const avHtml = renderFeedAvatarHTML('league', e.who, e.slug, 26, e.type === 'megaboss' ? '🐉' : '🏆');
     if (e.type === 'taunt' || e.type === 'race' || e.type === 'lvup' || e.type === 'megaboss') {
-      return `<div class="feed-text-wrap"><div class="row-between"><span class="trunc t-xs">${esc(e.text)}</span><span class="t-xxs t-mut shrink0">${fd(e.d || td())}</span></div>${rxHtml}</div>`;
+      return `<div class="feed-text-wrap"><div class="feed-text-row">${avHtml}<span class="f1 t-xs" style="min-width:0;line-height:1.35">${esc(e.text)}</span><span class="t-xxs t-mut shrink0">${fd(e.d || td())}</span></div>${rxHtml}</div>`;
     }
     const exList = Array.isArray(e.ex) && e.ex.length ? e.ex : null;
     const sumDet = fmtEvDet(e.vol, e.km, e.min || 0, false);
@@ -9305,7 +9693,7 @@ function renderLeagueFeedHTML() {
     const isOpen = _feedOpenTs.has(tsKey);
     return `<div class="feed-wk-wrap"><details class="feed-wk" ${isOpen ? 'open' : ''} ontoggle="toggleFeedOpen('${jsEsc(tsKey)}', this.open)">
       <summary>
-        <span class="trunc"><b>${esc(e.who)}</b> · <b class="t-acc">${esc(e.day)}</b> <span class="t-dim">(${sumDet})</span>${e.pr ? ' 🏅' : ''}</span>
+        <span class="feed-sum-left">${avHtml}<span class="trunc"><b>${esc(e.who)}</b> · <b class="t-acc">${esc(e.day)}</b> <span class="t-dim">(${sumDet})</span>${e.pr ? ' 🏅' : ''}</span></span>
         <span class="row shrink0" style="gap:6px">
           <span class="t-xxs t-mut">${fd(e.d || td())}</span>
           <span class="feed-arrow" aria-hidden="true">▾</span>

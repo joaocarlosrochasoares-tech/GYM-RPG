@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.9 — Unified Design System (João & Midina)
+   GYM RPG v9.14 — Unified Design System (João & Midina)
    Partilhado entre os dois repositórios · Tema controlado por [data-theme]
    ========================================================================== */
 
@@ -3605,4 +3605,184 @@ details.c summary::-webkit-details-marker { display: none; }
 
 .lg-pod-slot.me .lg-pod-name {
   color: var(--accent-soft);
+}
+
+
+/* ===== v9.14: FOTOS NO FEED/TOASTS & SCANNER DE EVOLUÇÃO MUSCULAR ===== */
+.toast.toast-av {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.feed-av-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: transform 0.12s ease;
+}
+
+.feed-av-btn:active {
+  transform: scale(0.92);
+}
+
+.feed-sys-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.feed-text-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feed-sum-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Scanner Muscular: Abas Fadiga 72h / Nível & Evolução */
+.scan-hud-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.scan-tab-btn {
+  flex: 1;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.scan-tab-btn.on {
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: var(--border-hi);
+  color: var(--accent-soft);
+}
+
+.scan-chip-btn,
+.scan-back-btn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+  border-radius: 8px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.scan-back-btn {
+  padding: 2px 6px;
+  font-size: 10px;
+}
+
+.scan-mini-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.scan-mini-pick.warn {
+  border-color: rgba(255, 209, 102, 0.42);
+  background: rgba(255, 209, 102, 0.07);
+}
+
+.scan-lv-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.scan-musc-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.scan-musc-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.musc-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.musc-rank-row {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.musc-rank-row:hover {
+  border-color: var(--border-hi);
+}
+
+.musc-rank-row.musc-rank-weak {
+  border-color: rgba(255, 209, 102, 0.45);
+  background: rgba(255, 209, 102, 0.06);
 }
