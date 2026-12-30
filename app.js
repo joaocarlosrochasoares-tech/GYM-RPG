@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.14 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.15 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,15 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.14';
+const APP_VER = 'v9.15';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '30/12/2026',
-  title: 'Fotos no Feed & Notificações + Scanner de Evolução Muscular',
+  title: 'Seletor de Modalidade no Cardio (20/30min) & Esforço Exato',
   items: [
-    '📸 Foto de perfil em todo o lado social: Feed da Liga, Atividade e barra ao vivo da Arena de Casal, avisos (toasts) e notificações locais quando a app está aberta.',
-    '🧬 Scanner Muscular evoluído (zero menus novos): alterna entre ⚡ Fadiga (72h) e 🏆 Nível & Evolução dentro do mesmo ecrã.',
-    '⚖️ Equilíbrio físico: níveis e ranks permanentes por músculo (Bronze → Prata → Ouro → Platina → Lendário), tendência de 30 dias e alerta dos pontos mais fracos.'
+    '🚴 Seletor direto em CARDIO (20/30MIN): escolhe Corrida, Esteira, Bicicleta, Elíptica, Escadas, Remo ou Caminhada dentro do próprio cartão.',
+    '⚖️ Esforço e XP reais por máquina: Bicicleta, Elíptica, Escadas, Remo e Caminhada usam o seu MET próprio e já não somam km falsos como corrida.',
+    '🛡️ Proteção ao guardar e edição inteligente: avisa se falta escolher a modalidade, guarda com o nome real e abre já selecionado ao editar treinos.'
   ]
 };
 
@@ -102,7 +102,7 @@ let lgSub = 'rank';   // 'raid' | 'rank' | 'feed'
 let lgPeriod = 'wk';  // 'wk' | 'prev' | 'mo'
 let lgMetric = 'rel'; // 'rel' | 'xp' | 'km' | 'tr'
 let nxType = 'weight';
-let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, rs = 0;
+let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, rs = 0;
 let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
 let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h';
@@ -123,7 +123,53 @@ function getPhaseTierCls(lv) {
 const getDayDate = d => (dvByDay && dvByDay[d]) || td();
 
 const CARDIO_OPTS = ['ESTEIRA', 'BICICLETA', 'ELÍPTICA', 'ESCADAS', 'CORRIDA', 'REMO', 'CAMINHADA'];
+const CARDIO_SLOT_OPTS = [
+  { name: 'CORRIDA',   ico: '🏃', lbl: 'Corrida' },
+  { name: 'ESTEIRA',   ico: '🏃', lbl: 'Esteira' },
+  { name: 'BICICLETA', ico: '🚴', lbl: 'Bicicleta' },
+  { name: 'ELÍPTICA',  ico: '⚡', lbl: 'Elíptica' },
+  { name: 'ESCADAS',   ico: '🪜', lbl: 'Escadas' },
+  { name: 'REMO',      ico: '🚣', lbl: 'Remo' },
+  { name: 'CAMINHADA', ico: '🚶', lbl: 'Caminhada' }
+];
 const isCardioExtra = n => ['esteira', 'passadeira', 'bicicleta', 'eliptica', 'escadas', 'corrida', 'corrida continua', 'remo', 'caminhada'].includes(nz(n));
+const isGenericCardioSlot = n => nz(n) === 'cardio (20/30min)';
+function canonicalCardioSlotName(n) {
+  const z = nz(n);
+  if (z === 'passadeira') return 'ESTEIRA';
+  if (z === 'corrida continua') return 'CORRIDA';
+  const hit = CARDIO_SLOT_OPTS.find(o => nz(o.name) === z);
+  return hit ? hit.name : '';
+}
+function getCardioPick(d) {
+  return (cardioPick && cardioPick[d]) ? canonicalCardioSlotName(cardioPick[d]) : '';
+}
+function resolveSlotExName(d, n) {
+  if (isGenericCardioSlot(n)) {
+    const pk = getCardioPick(d);
+    if (pk) return pk;
+  }
+  return n;
+}
+function setCardioPick(d, name) {
+  const can = canonicalCardioSlotName(name);
+  if (!can) return;
+  cardioPick = cardioPick || {};
+  cardioPick[d] = can;
+  sd();
+  R();
+}
+function focusUnpickedCardio(targetDay) {
+  if (targetDay && targetDay !== day) { day = targetDay; R(); }
+  setTimeout(() => {
+    const card = $('#cardioSlotCard');
+    if (card) {
+      card.classList.add('c-warn');
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, 40);
+  toast(`⚠️ Escolhe o tipo de cardio em ${targetDay || day} (Corrida, Bicicleta, Elíptica...) antes de guardar!`);
+}
 
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const jsEsc = s => esc(String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
@@ -591,7 +637,7 @@ function xpE(e, kg) {
 let _sdT = null;
 function flushDraftNow() {
   clearTimeout(_sdT); _sdT = null;
-  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx })); } catch (e) {}
+  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick })); } catch (e) {}
 }
 const sd = immediate => {
   if (immediate) return flushDraftNow();
@@ -1451,7 +1497,8 @@ const MUSC_MAP = [
   { rx: /panturrilha|saltar corda/, p: ['gemeos'], s: [] },
   { rx: /abdom|crunch|prancha/, p: ['core'], s: [] },
   { rx: /remo|rower/, p: ['costas', 'quadriceps'], s: ['biceps', 'gluteos', 'core'] },
-  { rx: /corrida|cooper|sprint|series 400|marcha|caminhada|esteira|passadeira|bicicleta|eliptica|escadas|cardio/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
+  { rx: /bicicleta|ciclism/, p: ['quadriceps', 'gluteos'], s: ['isquios', 'gemeos'] },
+  { rx: /corrida|cooper|sprint|series 400|marcha|caminhada|esteira|passadeira|eliptica|escadas|cardio/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
 ];
 const MUSC_CAP = {
   costas: 8, peito: 8, quadriceps: 9, isquios: 8, gluteos: 8,
@@ -3376,15 +3423,20 @@ function vTreino() {
 
 function getDraftSummary(d) {
   const dr = (draft && draft[d]) || {};
-  const validEx = [], incompleteEx = [];
+  const validEx = [], incompleteEx = [], unpickedCardio = [];
   EX(d).forEach(n => {
+    const isSlot = isGenericCardioSlot(n);
+    const effN = resolveSlotExName(d, n);
     const rows = dr[n] || [];
-    const valid = rows.map(([w, r]) => [parseW(n, w), parseR(n, r)]).filter(([, r]) => r > 0);
-    const hasMissingR = rows.some(([w, r]) => (String(w || '').trim() !== '' && parseW(n, w) > 0) && !(parseR(n, r) > 0));
-    if (valid.length) validEx.push({ n, s: valid });
-    if (hasMissingR) incompleteEx.push(n);
+    const valid = rows.map(([w, r]) => [parseW(effN, w), parseR(effN, r)]).filter(([, r]) => r > 0);
+    const hasMissingR = rows.some(([w, r]) => (String(w || '').trim() !== '' && parseW(effN, w) > 0) && !(parseR(effN, r) > 0));
+    if (isSlot && !getCardioPick(d) && (valid.length || hasMissingR)) {
+      unpickedCardio.push(n);
+    }
+    if (valid.length) validEx.push({ n: effN, s: valid });
+    if (hasMissingR) incompleteEx.push(effN);
   });
-  return { validEx, incompleteEx, hasData: validEx.length > 0 || incompleteEx.length > 0 };
+  return { validEx, incompleteEx, unpickedCardio, hasData: validEx.length > 0 || incompleteEx.length > 0 };
 }
 
 function getOtherDraftDays(curDay) {
@@ -3527,27 +3579,38 @@ function vLog() {
   </label>`;
 
   EX(day).forEach((n, i) => {
-    const k = mk(n), c = cd(n), bw = c === BW, cx = car(n);
-    const st = dr[n] = dr[n] || [['', ''], ['', ''], ['', '']];
-    const l = last(n), isCustom = i >= baseLen;
+    const isSlot = isGenericCardioSlot(n);
+    const pickedName = isSlot ? getCardioPick(day) : '';
+    const effN = pickedName || n;
+    const k = mk(effN), c = cd(effN), bw = c === BW, cx = car(effN);
+    const st = dr[n] = dr[n] || (isSlot ? [['', '']] : [['', ''], ['', ''], ['', '']]);
+    const l = isSlot ? (pickedName ? last(pickedName) : '') : last(n);
+    const isCustom = i >= baseLen;
     const canRemove = P.customPlans || isCustom;
-    const exT = getExType(n), tMeta = EX_TYPES[exT] || EX_TYPES.weight;
-    const isTm = isTimeMinEx(n), isTmW = isTimeWEx(n);
+    const exT = getExType(effN), tMeta = EX_TYPES[exT] || EX_TYPES.weight;
+    const isTm = isTimeMinEx(effN), isTmW = isTimeWEx(effN);
     const h1 = isTmW ? 'Tempo (mm:ss)' : cx ? c[0] : bw ? 'Lastro (kg)' : 'Peso (kg)';
     const h2 = isTm ? 'Tempo (mm:ss)' : cx ? c[1] : 'Repetições';
+    const hasSlotTyped = isSlot && st.some(([w, r]) => String(w || '').trim() !== '' || String(r || '').trim() !== '');
 
-    h += `<div class="c">
+    h += `<div class="c${isSlot && !pickedName && hasSlotTyped ? ' c-warn' : ''}"${isSlot ? ' id="cardioSlotCard"' : ''}>
       <div class="row-between row-wrap">
         <div class="row" style="gap:5px;min-width:0">
-          <button type="button" class="ex-chart-btn" onclick="openExChart('${jsEsc(n)}')" title="Ver gráfico de evolução deste exercício">${esc(n)}${k ? ' ★' : ''} <span class="ex-chart-ico">📈</span></button>
+          <button type="button" class="ex-chart-btn" onclick="openExChart('${jsEsc(effN)}')" title="Ver gráfico de evolução deste exercício">${esc(n)}${pickedName ? ` · ${esc(pickedName)}` : ''}${k ? ' ★' : ''} <span class="ex-chart-ico">📈</span></button>
           ${P.customPlans ? `<span class="ex-type-pill">${tMeta.ico} ${tMeta.short}</span>` : ''}
         </div>
         <div class="row">
-          <span class="t-xxs t-mut">${l || 'Sem registo anterior'}</span>
+          <span class="t-xxs t-mut">${isSlot && !pickedName ? 'Escolhe o tipo abaixo' : (l || 'Sem registo anterior')}</span>
           ${canRemove ? `<button class="g btn-xs btn-sq btn-danger" onclick="${isCustom ? `delx(${i - baseLen})` : `delPlanEx('${jsEsc(day)}',${i})`}" title="Remover">✕</button>` : ''}
         </div>
       </div>
-      ${prTargetTxt(n)}
+      ${isSlot ? `<div class="col-sm mt2">
+        <div class="t-xxs upper ${pickedName ? 't-dim' : 't-gold fw-b'}">${pickedName ? `Modalidade: ${esc(pickedName)}` : '⚠️ Escolhe o tipo de cardio:'}</div>
+        <div class="ex-type-row">
+          ${CARDIO_SLOT_OPTS.map(o => `<button type="button" class="ex-type-chip ${pickedName === o.name ? 'on' : ''}" onclick="setCardioPick('${jsEsc(day)}','${jsEsc(o.name)}')">${o.ico} ${o.lbl}</button>`).join('')}
+        </div>
+      </div>` : ''}
+      ${prTargetTxt(effN)}
       <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span></div>
       ${st.map(([w, r], j) => `<div id="sr_${i}_${j}" class="set-row">
         <span class="t-xs t-mut num">${j + 1}</span>
@@ -3631,9 +3694,14 @@ function upd() {
   const dr = draft[day] || {};
 
   EX(day).forEach((n, i) => {
-    const b1rm = bestEx1RM(n);
-    (dr[n] || []).forEach(([rw, rr], j) => {
-      const wv = parseW(n, rw), rv = parseR(n, rr);
+    const isSlot = isGenericCardioSlot(n);
+    const pickedName = isSlot ? getCardioPick(day) : '';
+    const effN = pickedName || n;
+    const unpickedSlot = isSlot && !pickedName;
+    const b1rm = bestEx1RM(effN);
+    const rows = dr[n] || [];
+    rows.forEach(([rw, rr], j) => {
+      const wv = parseW(effN, rw), rv = parseR(effN, rr);
       const isPR = b1rm > 0 && wv > 0 && rv >= 1 && rv <= 15 && rm(wv, rv) > b1rm * 1.001;
       const isInc = (String(rw || '').trim() !== '' && wv > 0) && !(rv > 0);
       const row = $(`#sr_${i}_${j}`), tag = $(`#pr_${i}_${j}`);
@@ -3644,16 +3712,33 @@ function upd() {
       if (tag) tag.classList.toggle('hidden', !isPR);
     });
 
-    const e = { n, s: (dr[n] || []).map(([w, r]) => [parseW(n, w), parseR(n, r)]).filter(([, r]) => r > 0) };
-    const v = volE(e, kg), o = $('#vo' + i), cxp = xpE(e, kg);
+    const e = { n: effN, s: rows.map(([w, r]) => [parseW(effN, w), parseR(effN, r)]).filter(([, r]) => r > 0) };
+    const o = $('#vo' + i);
+
+    if (unpickedSlot) {
+      const hasTyped = rows.some(([w, r]) => String(w || '').trim() !== '' || String(r || '').trim() !== '');
+      const slotCard = $('#cardioSlotCard');
+      if (slotCard) slotCard.classList.toggle('c-warn', hasTyped);
+      if (o) {
+        o.className = hasTyped ? 't-xxs tr t-gold fw-b' : 't-xxs tr t-mut';
+        o.textContent = hasTyped ? '⚠️ Escolhe o tipo de cardio acima para calcular o XP certo' : 'Escolhe a modalidade acima (Corrida, Bicicleta, Elíptica...)';
+      }
+      return;
+    }
+    if (isSlot) {
+      const slotCard = $('#cardioSlotCard');
+      if (slotCard) slotCard.classList.remove('c-warn');
+    }
+
+    const v = volE(e, kg), cxp = xpE(e, kg);
     T += v; X += cxp;
 
     if (o) {
-      const nmL = nz(n);
-      if (!car(n) || v > 0) {
+      const nmL = nz(effN);
+      if (!car(effN) || v > 0) {
         const pct = BW_PCT[nmL];
         o.className = 't-xxs tr t-soft num';
-        let extra = pct ? ` (${Math.round(pct * 100)}% corpo · ${fm(kg * pct)} kg)` : (cd(n) === BW ? ` (70% corpo · ${fm(kg * 0.70)} kg + lastro)` : '');
+        let extra = pct ? ` (${Math.round(pct * 100)}% corpo · ${fm(kg * pct)} kg)` : (cd(effN) === BW ? ` (70% corpo · ${fm(kg * 0.70)} kg + lastro)` : '');
         if ((nmL === 'sprints 100m' || nmL === 'sprints 80m' || nmL === 'corrida de 80 m') && e.s[0]) {
           const sp0 = normSprint(e.s[0][0], e.s[0][1]);
           if (sp0.km > 0 && sp0.mins > 0) extra = ` · ${fmtPace(sp0.km, sp0.mins * 60)} · ${fm((sp0.km * 60) / sp0.mins)} km/h`;
@@ -3668,12 +3753,15 @@ function upd() {
           else { dist0 = s0[0]; min0 = s0[1]; }
         }
         const isCustomDist = !!(D.exTypes && D.exTypes[nmL] === 'dist');
-        const isRunLike = isCustomDist || ['esteira', 'passadeira', 'corrida', 'corrida continua', 'marcha', 'cooper', 'cardio (20/30min)', 'series 400m'].includes(nmL);
+        const isNonRunCardio = ['bicicleta', 'eliptica', 'escadas', 'remo', 'caminhada'].includes(nmL);
+        const isRunLike = (isCustomDist && !/bicicleta|ciclism|remo|rower|natac/.test(nmL)) || ['esteira', 'passadeira', 'corrida', 'corrida continua', 'marcha', 'cooper', 'series 400m'].includes(nmL);
         const paceTxt = (s0 && dist0 > 0 && min0 > 0 && isRunLike) ? ` · ${fmtPace(dist0, min0 * 60)}` : '';
         const spd = (s0 && dist0 > 0 && min0 > 0 && (isRunLike || ['bicicleta', 'eliptica', 'remo', 'caminhada'].includes(nmL))) ? ` · ${fm((dist0 * 60) / min0)} km/h` : '';
+        const lvTxt = (nmL === 'escadas' && s0 && dist0 > 0) ? ` · nv ${fm(dist0)}` : '';
         const vestTxt = nmL === 'marcha' ? ` · colete +${MARCHA_VEST_KG} kg` : '';
+        const nonRunTxt = isNonRunCardio ? ' · não conta como corrida' : '';
         o.className = 't-xxs tr t-soft num';
-        o.textContent = `Cardio · +${fx(cxp)} XP${paceTxt}${spd}${vestTxt}`;
+        o.textContent = `${isNonRunCardio ? effN : 'Cardio'} · +${fx(cxp)} XP${paceTxt}${spd}${lvTxt}${vestTxt}${nonRunTxt}`;
       } else {
         o.className = 't-xxs tr t-mut';
         o.textContent = nmL === 'marcha' ? `Cardio · colete +${MARCHA_VEST_KG} kg incluído` : 'Cardio · XP pelas kcal estimadas';
@@ -3703,7 +3791,7 @@ function delSet(i, j) {
 function addCardio(name) {
   const n = name.trim().toUpperCase();
   tmpEx[day] = tmpEx[day] || [];
-  if (!EX(day).some(x => nz(x) === nz(n))) {
+  if (!EX(day).some(x => nz(x) === nz(n) || nz(resolveSlotExName(day, x)) === nz(n))) {
     tmpEx[day].push(n);
     draft[day] = draft[day] || {};
     draft[day][n] = draft[day][n] || [['', '']];
@@ -4670,27 +4758,32 @@ function openDraftGuardModal(otherDrafts, incompleteEx) {
 function finMergeWith(otherDay, targetDay) {
   const sumCur = getDraftSummary(day);
   const sumOth = getDraftSummary(otherDay);
+  if (sumCur.unpickedCardio.length) return focusUnpickedCardio(day);
+  if (sumOth.unpickedCardio.length) return focusUnpickedCardio(otherDay);
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(targetDay);
   const mergedEx = (targetDay === otherDay ? sumOth.validEx.concat(sumCur.validEx) : sumCur.validEx.concat(sumOth.validEx));
   if (!mergedEx.length) return toast('Introduz pelo menos uma série com reps.');
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day];
-  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay];
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day];
+  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay];
   day = targetDay;
-  cPick = 0; sd();
+  cPick = 0; sd(true);
   commitWorkoutSession(targetDay, dVal, mergedEx, false, null);
 }
 
 function finSaveAllDrafts() {
   const daysToSave = [day].concat(getOtherDraftDays(day).map(x => x.d));
+  for (const dName of daysToSave) {
+    if (getDraftSummary(dName).unpickedCardio.length) return focusUnpickedCardio(dName);
+  }
   const lastIdx = daysToSave.length - 1;
   daysToSave.forEach((dName, idx) => {
     const sum = getDraftSummary(dName);
     if (!sum.validEx.length) return;
     const dVal = (dName === day && $('#dt') && $('#dt').value) || getDayDate(dName);
-    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName];
+    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName];
     commitWorkoutSession(dName, dVal, sum.validEx, false, null, idx < lastIdx);
   });
-  cPick = 0; sd();
+  cPick = 0; sd(true);
   toast(`💾 ${daysToSave.length} treinos guardados com sucesso!`);
 }
 
@@ -4797,13 +4890,24 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
     if (g.pr) notes.push('🏅 PR +5% · 💥 Crítico +10%');
     const rmRun = extractRunMetrics(ns.ex);
     const clsEx = (ns.ex || []).find(e => CLASS_BY_NORM[nz(e.n)]);
-    const isCardioOnly = !(g.v > 0) && rmRun.km > 0;
-    const stat1Lbl = isCardioOnly ? 'Distância · Tempo' : (!(g.v > 0) && clsEx) ? 'Duração · Intensidade' : 'Volume Total';
-    const stat1Val = isCardioOnly
+    const carEx = (ns.ex || []).find(e => car(e.n) && e.s && e.s.length);
+    const isRunOnly = !(g.v > 0) && rmRun.km > 0;
+    const isOtherCardioOnly = !(g.v > 0) && !isRunOnly && !clsEx && !!carEx;
+    const stat1Lbl = isRunOnly ? 'Distância · Tempo'
+      : (!(g.v > 0) && clsEx) ? 'Duração · Intensidade'
+      : isOtherCardioOnly ? `Cardio · ${carEx.n}`
+      : 'Volume Total';
+    const stat1Val = isRunOnly
       ? `${fmKm(rmRun.km)} km${rmRun.min > 0 ? ' · ' + fmtMin(rmRun.min) : ''}`
       : (!(g.v > 0) && clsEx && clsEx.s && clsEx.s[0])
         ? fmt(clsEx, clsEx.s[0])
-        : `${fx(g.v)} kg`;
+        : isOtherCardioOnly
+          ? (carEx.s.length === 1
+              ? fmt(carEx, carEx.s[0])
+              : (nz(carEx.n) === 'escadas'
+                  ? fmtMin(carEx.s.reduce((a, z) => a + (+z[1] || 0), 0))
+                  : fmt(carEx, [carEx.s.reduce((a, z) => a + (+z[0] || 0), 0), carEx.s.reduce((a, z) => a + (+z[1] || 0), 0)])))
+          : `${fx(g.v)} kg`;
     const stat1Cmp = computePrevSessionCmp(saveDay, dVal, g.v, ns.ex, prevSameDaySnap);
     showVictoryModal({
       kind: 'workout',
@@ -4833,6 +4937,9 @@ function fin(opts) {
   const isEdit = editIdx >= 0 && D.ss[editIdx];
   const oldS = isEdit ? D.ss[editIdx] : null;
   const sum = getDraftSummary(day);
+  if (sum.unpickedCardio.length) {
+    return focusUnpickedCardio(day);
+  }
   if (!sum.validEx.length) {
     if (sum.incompleteEx.length) {
       return toast(`⚠️ Faltam as reps/minutos em: ${sum.incompleteEx.join(', ')}`);
@@ -4849,7 +4956,7 @@ function fin(opts) {
     }
   }
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(day);
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; cPick = 0; sd(true);
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; cPick = 0; sd(true);
   commitWorkoutSession(day, dVal, sum.validEx, isEdit, oldS, false);
 }
 
@@ -4875,21 +4982,33 @@ function hEdit(i) {
   day = dn(s.day);
   dvByDay[day] = s.d;
   tmpEx[day] = [];
+  delete cardioPick[day];
   const baseAndCustom = getPlanEx(day).concat((D.cx && D.cx[day]) || []);
+  const cardioSlotName = baseAndCustom.find(isGenericCardioSlot) || '';
   const dr = {};
   (s.ex || []).forEach(e => {
-    const match = baseAndCustom.find(x => nz(x) === nz(e.n));
-    const keyName = match || e.n;
+    let match = baseAndCustom.find(x => nz(x) === nz(e.n));
+    let keyName = match || e.n;
+    let parseName = keyName;
+    if (!match && cardioSlotName && !dr[cardioSlotName]) {
+      const canonCardio = canonicalCardioSlotName(e.n);
+      if (canonCardio) {
+        match = cardioSlotName;
+        keyName = cardioSlotName;
+        parseName = canonCardio;
+        cardioPick[day] = canonCardio;
+      }
+    }
     if (!match) tmpEx[day].push(keyName);
     dr[keyName] = (e.s || []).map(([w, r]) => {
-      const kn = nz(keyName);
+      const kn = nz(parseName);
       let wOut = w, rOut = r;
       if (kn === 'cooper') { wOut = cooperKm(w); }
       else if (kn === 'series 400m') { const d4 = normSeries400(w, r); wOut = d4.km; rOut = d4.mins; }
       else if (kn === 'sprints 100m' || kn === 'sprints 80m' || kn === 'corrida de 80 m') { const ds = normSprint(w, r); wOut = ds.km; rOut = ds.mins; }
       return [
-        wOut ? (isTimeWEx(keyName) ? fmtMinInput(wOut) : String(wOut).replace('.', ',')) : '',
-        rOut ? (isTimeMinEx(keyName) ? fmtMinInput(rOut) : String(rOut)) : ''
+        wOut ? (isTimeWEx(parseName) ? fmtMinInput(wOut) : String(wOut).replace('.', ',')) : '',
+        rOut ? (isTimeMinEx(parseName) ? fmtMinInput(rOut) : String(rOut)) : ''
       ];
     });
     if (!dr[keyName].length) dr[keyName] = [['', '']];
@@ -4908,6 +5027,7 @@ function cancelEdit() {
     delete draft[day];
     delete tmpEx[day];
     delete dvByDay[day];
+    delete cardioPick[day];
     editIdx = -1;
     sd();
     toast('Edição cancelada');
@@ -7688,7 +7808,7 @@ async function duoPushWorkout(ns, g, s1, customEv, isRaceActivity) {
       let pushTxt = '';
       if (ev.type === 'taunt' || ev.type === 'boss' || ev.type === 'tugvoid' || ev.type === 'race' || ev.type === 'buff') pushTxt = ev.text;
       else if (ev.type === 'workout') {
-        const det = fmtEvDet(ev.vol, ev.km, 0, true);
+        const det = fmtEvDet(ev.vol, ev.km, ev.min || 0, true);
         const comboTxt = ev.comboDmg > 0 ? ` ⚡ COMBO DE CASAL (+${fx(ev.comboDmg)} HP crítico no Boss)!` : '';
         pushTxt = `⚔️ ${ev.who} concluiu ${ev.day} (${det} · +${fx(ev.xp)} XP)${ev.pr ? ' 💥 CRÍTICO PR (+10%)!' : ''}${comboTxt}`;
       }
@@ -12728,6 +12848,7 @@ function boot() {
       dvByDay = z.dvByDay || {};
       if (z.dv && typeof z.dv === 'string' && !Object.keys(dvByDay).length) dvByDay[day] = z.dv;
       tmpEx = z.tmpEx || {};
+      cardioPick = z.cardioPick || {};
     }
   } catch (e) {}
   srt();
