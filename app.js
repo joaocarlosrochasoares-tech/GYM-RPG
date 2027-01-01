@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.3 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.3.1 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -465,11 +465,11 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.3';
+const APP_VER = 'v11.3.1';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Segurança Nível 2 · Conta Protegida Firebase (v11.3)',
+  title: 'Segurança Nível 2 · Conta Protegida Firebase (v11.3.1)',
   items: [
     '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor — só tu acedes aos teus backups e só membros com o Código da Liga entram.',
     '🛡️ Isolamento de Dados: a sala de casal e os backups privados ficam protegidos por UID no servidor do Firebase.',
@@ -3261,24 +3261,54 @@ function buildHeroSnapshot(sObj) {
       const pDays = getDays().slice(0, 7);
       const pMap = getPlanMap();
       const pSets = (D && D.plans && D.plans.sets) || {};
-      const map = {}, sets = {};
-      pDays.forEach(d => {
+      return pDays.map(d => {
         const list = (pMap[d] || []).slice(0, 12);
-        map[d] = list;
-        if (pSets[d]) sets[d] = pSets[d];
+        const sObj = pSets[d] || {};
+        return {
+          d,
+          ex: list.map(name => ({
+            n: name,
+            s: +sObj[name] > 0 ? +sObj[name] : (car(name) ? 1 : 3)
+          }))
+        };
       });
-      return { days: pDays, map, sets };
     })()
   };
 }
 
 let _visitFace = 'video', _visitTab = 'profile', _visitPlanSnap = null;
 
+function normalizePlanSnap(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.filter(x => x && x.d).map(x => ({
+      d: String(x.d),
+      ex: (Array.isArray(x.ex) ? x.ex : []).filter(e => e && (e.n || typeof e === 'string')).map(e =>
+        typeof e === 'string'
+          ? { n: e, s: car(e) ? 1 : 3 }
+          : { n: String(e.n), s: +e.s > 0 ? +e.s : (car(e.n) ? 1 : 3) }
+      )
+    }));
+  }
+  if (Array.isArray(raw.days)) {
+    return raw.days.map(dName => {
+      const list = (raw.map && raw.map[dName]) || [];
+      const sMap = (raw.sets && raw.sets[dName]) || {};
+      return {
+        d: String(dName),
+        ex: list.map(ex => ({ n: String(ex), s: +sMap[ex] > 0 ? +sMap[ex] : (car(ex) ? 1 : 3) }))
+      };
+    });
+  }
+  return [];
+}
+
 function openCloneFriendPlanModal() {
-  if (!_visitPlanSnap || !_visitPlanSnap.snap || !Array.isArray(_visitPlanSnap.snap.days) || !_visitPlanSnap.snap.days.length) {
+  const daysArr = _visitPlanSnap ? _visitPlanSnap.days : [];
+  if (!daysArr || !daysArr.length) {
     return toast('Este amigo ainda não partilhou o seu plano.');
   }
-  const { ownerName, snap } = _visitPlanSnap;
+  const { ownerName } = _visitPlanSnap;
   const old = $('#clonePlanModal'); if (old) old.remove();
   const o = document.createElement('div');
   o.id = 'clonePlanModal';
@@ -3295,23 +3325,16 @@ function openCloneFriendPlanModal() {
     </div>
     <p class="t-xs t-dim">Espreita os dias e exercícios de <b>${esc(ownerName)}</b>. Podes clonar com 1 toque (o teu histórico de treinos nunca se perde).</p>
     <div class="col-sm">
-      ${snap.days.map(dName => {
-        const list = (snap.map && snap.map[dName]) || [];
-        const sMap = (snap.sets && snap.sets[dName]) || {};
-        return `<div class="pm-day-card">
+      ${daysArr.map(dObj => `<div class="pm-day-card">
           <div class="row-between">
-            <b class="t-acc">${esc(dName)}</b>
-            <span class="t-xxs t-dim">${list.length} exercícios</span>
+            <b class="t-acc">${esc(dObj.d)}</b>
+            <span class="t-xxs t-dim">${dObj.ex.length} exercícios</span>
           </div>
-          ${list.length ? list.map(ex => {
-            const cnt = +sMap[ex] > 0 ? +sMap[ex] : (car(ex) ? 1 : 3);
-            return `<div class="row-between t-xs" style="padding:2px 0">
-              <span class="trunc">• <b>${esc(ex)}</b></span>
-              <span class="t-xxs t-dim shrink0">${cnt} séries</span>
-            </div>`;
-          }).join('') : `<div class="t-xxs t-mut">Dia livre</div>`}
-        </div>`;
-      }).join('')}
+          ${dObj.ex.length ? dObj.ex.map(ex => `<div class="row-between t-xs" style="padding:2px 0">
+              <span class="trunc">• <b>${esc(ex.n)}</b></span>
+              <span class="t-xxs t-dim shrink0">${ex.s} séries</span>
+            </div>`).join('') : `<div class="t-xxs t-mut">Dia livre</div>`}
+        </div>`).join('')}
     </div>
     <div class="g2 mt2">
       <button type="button" class="g btn-sm" onclick="cloneFriendPlan('append')">➕ Juntar aos meus</button>
@@ -3322,21 +3345,17 @@ function openCloneFriendPlanModal() {
 }
 
 function cloneFriendPlan(mode) {
-  if (!_visitPlanSnap || !_visitPlanSnap.snap) return;
-  const { ownerName, snap } = _visitPlanSnap;
+  if (!_visitPlanSnap || !_visitPlanSnap.days || !_visitPlanSnap.days.length) return;
+  const { ownerName, days } = _visitPlanSnap;
   if (mode === 'replace' && !confirm(`Substituir o teu plano atual pelo plano de ${ownerName}? (O teu histórico de treinos mantém-se intacto!)`)) return;
-  const planDays = (snap.days || []).map(dName => {
-    const list = (snap.map && snap.map[dName]) || [];
-    const sMap = (snap.sets && snap.sets[dName]) || {};
-    return {
-      name: dName,
-      exs: list.map(ex => ({
-        n: ex,
-        sets: +sMap[ex] > 0 ? +sMap[ex] : (car(ex) ? 1 : 3),
-        t: inferExTypeFromName(ex)
-      }))
-    };
-  }).filter(d => d.exs.length > 0);
+  const planDays = days.map(dObj => ({
+    name: dObj.d,
+    exs: (dObj.ex || []).map(ex => ({
+      n: ex.n,
+      sets: +ex.s > 0 ? +ex.s : (car(ex.n) ? 1 : 3),
+      t: inferExTypeFromName(ex.n)
+    }))
+  })).filter(d => d.exs.length > 0);
   if (!planDays.length) return toast('O plano não tem exercícios para clonar.');
   applyStructuredPlan(planDays, mode);
   const cm = $('#clonePlanModal'); if (cm) cm.remove();
@@ -3600,9 +3619,8 @@ function openVisitHeroModal(source, key) {
 
   closeVisitHeroModal();
   _visitTab = 'profile';
-  _visitPlanSnap = (!isMe && pData.planSnap && Array.isArray(pData.planSnap.days) && pData.planSnap.days.length)
-    ? { ownerName: pData.name, snap: pData.planSnap }
-    : null;
+  const _normPlan = !isMe ? normalizePlanSnap(pData.planSnap) : [];
+  _visitPlanSnap = _normPlan.length ? { ownerName: pData.name, days: _normPlan } : null;
   const o = document.createElement('div');
   o.id = 'visitHeroModal';
   o.className = 'modal-bg';
@@ -3781,7 +3799,7 @@ function openVisitHeroModal(source, key) {
 
     ${!isMe ? `<div id="visitH2HBody" class="hidden">${renderVisitH2HHTML(pData, avInfo, s)}</div>` : ''}
 
-    ${_visitPlanSnap ? `<button type="button" class="g btn-sm btn-full" onclick="openCloneFriendPlanModal()">📋 Ver / Clonar Plano de ${esc(pData.name)} (${_visitPlanSnap.snap.days.length}d)</button>` : ''}
+    ${_visitPlanSnap ? `<button type="button" class="g btn-sm btn-full" onclick="openCloneFriendPlanModal()">📋 Ver / Clonar Plano de ${esc(pData.name)} (${_visitPlanSnap.days.length}d)</button>` : ''}
     ${!isMe && pData.slug ? renderVisitDuelBtnHTML(pData.slug, pData.name) : ''}
     <button class="b btn-sm btn-full" onclick="closeVisitHeroModal()">Fechar</button>
   </div>`;
@@ -11918,7 +11936,12 @@ async function leaguePush(ns, g, s1, customEv) {
     const pr = await fetch(`${base}.json`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patchBody)
     });
-    if (pr && pr.ok) _lgRev = revTs;
+    if (pr && pr.ok) {
+      _lgRev = revTs;
+      LEAGUE.players = LEAGUE.players || {};
+      LEAGUE.players[slug] = payload;
+      saveLeagueCache();
+    }
     if (ev && LEAGUE.feed && LEAGUE.feed.length >= 28) {
       LEAGUE.feed.slice(27).forEach(old => { if (old && old.ts) fetch(`${base}/events/${old.ts}.json`, { method: 'DELETE' }).catch(() => {}); });
     }
@@ -15965,7 +15988,7 @@ function vAdminLeagueMgr() {
       </div>
       <div class="row" style="gap:5px">
         <button type="button" class="g btn-xs" onclick="adminStartOnboardingPreview()" title="Testar ecrã inicial de amigo novo">👁️ Onboarding</button>
-        <button type="button" class="g btn-xs btn-sq" onclick="leaguePoll(true);adminLoadErrors(true)" title="Atualizar dados">🔄</button>
+        <button type="button" class="g btn-xs btn-sq" onclick="leaguePush(null,null,S()).then(()=>leaguePoll(true));adminLoadErrors(true)" title="Atualizar dados">🔄</button>
       </div>
     </div>
 
