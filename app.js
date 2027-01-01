@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.1 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.2 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -116,17 +116,16 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.1';
+const APP_VER = 'v11.2';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Despertar na Liga, Clonar Planos & Antes vs. Agora (v11.1)',
+  title: 'Scroll Fixo nos Treinos & Centro de Controlo Admin (v11.2)',
   items: [
-    '⚡ Novo Onboarding do Sistema (3 passos): entrada temática Solo Leveling com pré-visualização do Avatar, escolha de paleta de cor, meta semanal e Gerador de Planos logo no arranque.',
-    '🌟 Missões de Despertar: cadeia inicial de 3 missões (+800 XP e título « Desperto ») para dar embalo rápido a novos jogadores.',
-    '🎯 Meta Semanal Personalizável (2 a 6 treinos/semana): ajusta as missões semanais ao teu ritmo real em ⚙️ Dados.',
-    '📋 Clonar Plano de Amigo & 📲 Convidar via WhatsApp: espreita e copia o plano de qualquer amigo na Liga com 1 toque, e convida amigos para ajudar no Mega-Boss.',
-    '📊 Cartão Antes vs. Agora (30 dias): compara automaticamente os últimos 30 dias contra os 30 anteriores em Progresso → Resumo, pronto a partilhar.'
+    '📍 Posição de Scroll Preservada: editar treinos, adicionar/apagar séries, subir/descer exercícios ou ajustar o plano em ⚙️ Gerir e ✨ Criar Plano mantém-te exatamente onde estavas, sem voltar ao topo.',
+    '↕️ Reordenar Dias de Treino: agora também podes subir ou descer a ordem dos dias no gestor ⚙️ Os Meus Treinos.',
+    '📣 Avisos Globais do Sistema: comunicados importantes da Liga aparecem diretamente no topo da app.',
+    { scope: 'owner', text: '🛡️ Centro de Controlo Admin (Só João): Radar de versões/sync/Push dos jogadores, reset de PIN, resgate de backup JSON, Registo de Erros (Crash Log), Diagnóstico 1-toque, Avisos Globais, Moderação de Feed/Duelos e Pré-visualização do Onboarding.' }
   ]
 };
 
@@ -4874,7 +4873,7 @@ function genGeneratePreview() {
   _genPlan = buildGeneratedPlan(_genCfg);
   _genStep = 2;
   _genSwapCtx = null;
-  renderPlanGeneratorBody();
+  renderPlanGeneratorBody(true);
 }
 
 function genToggleSwap(dIdx, eIdx) {
@@ -4999,9 +4998,11 @@ function genConfirmPlan() {
   toast(`⚡ Plano "${_genPlan.title}" ativado! Bom treino!`);
 }
 
-function renderPlanGeneratorBody() {
+function renderPlanGeneratorBody(resetScroll) {
   const body = $('#genBody');
   if (!body) return;
+  const box = $('#genModal .modal-box');
+  const savedSt = (!resetScroll && box) ? box.scrollTop : 0;
 
   if (_genStep === 1) {
     const goals = [
@@ -5070,6 +5071,7 @@ function renderPlanGeneratorBody() {
       </div>
 
       <button class="b btn-full mt2" onclick="genGeneratePreview()">⚡ Gerar o Meu Plano</button>`;
+    if (box) box.scrollTop = resetScroll ? 0 : savedSt;
     return;
   }
 
@@ -5079,7 +5081,7 @@ function renderPlanGeneratorBody() {
         <b class="t-acc t-sm">${esc(_genPlan.title)}</b>
         <div class="t-xxs t-dim">${esc(_genPlan.summary)}</div>
       </div>
-      <button type="button" class="g btn-xs shrink0" onclick="_genStep=1;renderPlanGeneratorBody()">↩ Ajustar</button>
+      <button type="button" class="g btn-xs shrink0" onclick="_genStep=1;renderPlanGeneratorBody(true)">↩ Ajustar</button>
     </div>
     <div class="t-xxs t-dim">Toca em <b>🔄</b> em qualquer exercício para trocar por um equivalente que gostes mais, ou ajusta as séries.</div>
 
@@ -5123,9 +5125,10 @@ function renderPlanGeneratorBody() {
     </div>
 
     <div class="row mt2">
-      <button type="button" class="g btn-sm f1" onclick="_genStep=1;renderPlanGeneratorBody()">← Voltar</button>
+      <button type="button" class="g btn-sm f1" onclick="_genStep=1;renderPlanGeneratorBody(true)">← Voltar</button>
       <button type="button" class="b btn-sm f1" onclick="genConfirmPlan()">✅ Usar este Plano</button>
     </div>`;
+  if (box) box.scrollTop = resetScroll ? 0 : savedSt;
 }
 
 /* ===== COLAR PLANO EM TEXTO (WHATSAPP / NOTAS / PT) ===== */
@@ -5369,13 +5372,12 @@ const PLAN_TEMPLATES = {
 function pmApplyTemplate(key) {
   const tpl = PLAN_TEMPLATES[key];
   if (!tpl) return;
-  if (D.plans && D.plans.days && D.plans.days.length && !confirm(`Substituir o teu plano atual pelo modelo "${tpl.label}"?
-(O histórico de treinos já guardados não se perde!)`)) return;
+  if (D.plans && D.plans.days && D.plans.days.length && !confirm(`Substituir o teu plano atual pelo modelo "${tpl.label}"?\n(O histórico de treinos já guardados não se perde!)`)) return;
   D.plans = { days: tpl.days.slice(), map: JSON.parse(JSON.stringify(tpl.map)), sets: {} };
   day = D.plans.days[0];
   save();
   toast('✅ Modelo aplicado!');
-  openPlanManager();
+  renderPlanManagerBody(false);
   R();
 }
 
@@ -5399,8 +5401,21 @@ function pmAddDay() {
   D.plans.map[name] = [];
   D.plans.sets[name] = {};
   day = name;
+  if (inp) inp.value = '';
   save();
-  openPlanManager();
+  renderPlanManagerBody(true);
+  R();
+}
+
+function pmMoveDay(idx, dir) {
+  ensureCustomPlansInit();
+  const ni = idx + dir;
+  if (ni < 0 || ni >= D.plans.days.length) return;
+  const tmp = D.plans.days[idx];
+  D.plans.days[idx] = D.plans.days[ni];
+  D.plans.days[ni] = tmp;
+  save();
+  renderPlanManagerBody(true);
   R();
 }
 
@@ -5418,7 +5433,7 @@ function pmRenameDay(idx) {
   if (draft[oldName]) { draft[nw] = draft[oldName]; delete draft[oldName]; sd(); }
   if (day === oldName) day = nw;
   save();
-  openPlanManager();
+  renderPlanManagerBody(true);
   R();
 }
 
@@ -5426,14 +5441,13 @@ function pmDelDay(idx) {
   ensureCustomPlansInit();
   if (D.plans.days.length <= 1) return toast('Tem de ficar pelo menos 1 dia de treino.');
   const name = D.plans.days[idx];
-  if (!confirm(`Apagar o dia "${name}" do teu plano?
-(Os treinos já guardados no Histórico mantêm-se.)`)) return;
+  if (!confirm(`Apagar o dia "${name}" do teu plano?\n(Os treinos já guardados no Histórico mantêm-se.)`)) return;
   D.plans.days.splice(idx, 1);
   delete D.plans.map[name];
   if (D.plans.sets) delete D.plans.sets[name];
   if (day === name) day = D.plans.days[0];
   save();
-  openPlanManager();
+  renderPlanManagerBody(true);
   R();
 }
 
@@ -5453,7 +5467,7 @@ function pmAddEx(dIdx) {
     D.plans.sets[dName][name] = (t === 'dist' || t === 'time') ? 1 : 3;
   }
   save();
-  openPlanManager();
+  renderPlanManagerBody(true);
   R();
 }
 
@@ -5465,7 +5479,7 @@ function pmMoveEx(dIdx, exIdx, dir) {
   if (ni < 0 || ni >= list.length) return;
   const tmp = list[exIdx]; list[exIdx] = list[ni]; list[ni] = tmp;
   save();
-  openPlanManager();
+  renderPlanManagerBody(true);
   R();
 }
 
@@ -5479,7 +5493,7 @@ function pmStepSets(dIdx, exIdx, delta) {
   D.plans.sets[dName][ex] = Math.max(1, Math.min(8, cur + delta));
   if (draft[dName] && draft[dName][ex]) delete draft[dName][ex];
   save();
-  openPlanManager();
+  renderPlanManagerBody(true);
   R();
 }
 
@@ -5491,7 +5505,7 @@ function pmDelEx(dIdx, exIdx) {
     const rem = list.splice(exIdx, 1)[0];
     if (D.plans.sets && D.plans.sets[dName]) delete D.plans.sets[dName][rem];
     save();
-    openPlanManager();
+    renderPlanManagerBody(true);
     R();
   }
 }
@@ -5499,6 +5513,64 @@ function pmDelEx(dIdx, exIdx) {
 function pmAutoType(dIdx, val) {
   const sel = $(`#pmExType_${dIdx}`);
   if (sel && val && val.trim()) sel.value = inferExTypeFromName(val);
+}
+
+function renderPlanManagerBody(preserveScroll) {
+  const body = $('#pmBody');
+  if (!body) return openPlanManager();
+  const box = $('#pmModalBox');
+  const savedSt = (preserveScroll !== false && box) ? box.scrollTop : 0;
+  const tplOpen = !!($('#pmTplDet')?.open);
+
+  body.innerHTML = `
+    <div class="col-sm">
+      ${D.plans.days.map((dName, dIdx) => {
+        const exs = D.plans.map[dName] || [];
+        return `<div class="pm-day-card">
+          <div class="row-between">
+            <b class="t-acc trunc">${esc(dName)} <span class="t-xxs t-dim">(${exs.length})</span></b>
+            <div class="row shrink0" style="gap:3px">
+              ${dIdx > 0 ? `<button type="button" class="g btn-xs btn-sq" style="padding:3px 6px" onclick="pmMoveDay(${dIdx},-1)" title="Subir dia">↑</button>` : ''}
+              ${dIdx < D.plans.days.length - 1 ? `<button type="button" class="g btn-xs btn-sq" style="padding:3px 6px" onclick="pmMoveDay(${dIdx},1)" title="Descer dia">↓</button>` : ''}
+              <button type="button" class="g btn-xs btn-sq" style="padding:3px 7px" onclick="pmRenameDay(${dIdx})" title="Renomear">✏️</button>
+              <button type="button" class="g btn-xs btn-sq btn-danger" style="padding:3px 7px" onclick="pmDelDay(${dIdx})" title="Apagar dia">🗑️</button>
+            </div>
+          </div>
+          ${exs.length ? exs.map((ex, ei) => {
+            const tm = EX_TYPES[getExType(ex)] || EX_TYPES.weight;
+            const sCnt = getPlanSetCount(dName, ex, ex);
+            return `<div class="pm-ex-row">
+              <span class="trunc f1"><b>${esc(ex)}</b> <span class="t-xxs t-dim">· ${sCnt}× · ${tm.ico}</span></span>
+              <div class="row" style="gap:3px;flex-shrink:0">
+                <button type="button" class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmStepSets(${dIdx},${ei},-1)" title="Menos 1 série">−</button>
+                <button type="button" class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmStepSets(${dIdx},${ei},1)" title="Mais 1 série">+</button>
+                ${ei > 0 ? `<button type="button" class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmMoveEx(${dIdx},${ei},-1)" title="Subir">↑</button>` : ''}
+                ${ei < exs.length - 1 ? `<button type="button" class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmMoveEx(${dIdx},${ei},1)" title="Descer">↓</button>` : ''}
+                <button type="button" class="g btn-xs btn-sq btn-danger" style="padding:2px 6px" onclick="pmDelEx(${dIdx},${ei})">✕</button>
+              </div>
+            </div>`;
+          }).join('') : `<div class="t-xxs t-mut">Sem exercícios ainda — adiciona abaixo.</div>`}
+          <div class="row mt1">
+            <input id="pmExInp_${dIdx}" class="i i-sm f1" placeholder="Adicionar exercício..." oninput="pmAutoType(${dIdx},this.value)" onkeydown="if(event.key==='Enter')pmAddEx(${dIdx})">
+            <select id="pmExType_${dIdx}" class="i i-sm" style="max-width:118px">
+              ${Object.entries(EX_TYPES).map(([k, m]) => `<option value="${k}">${m.ico} ${m.short}</option>`).join('')}
+            </select>
+            <button type="button" class="b btn-xs btn-sq shrink0" onclick="pmAddEx(${dIdx})">+</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+
+    <details id="pmTplDet" class="pt2" ${tplOpen ? 'open' : ''}>
+      <summary class="t-xs t-gold fw-b">📋 Carregar um modelo pronto (${Object.keys(PLAN_TEMPLATES).length})</summary>
+      <div class="col-sm mt2">
+        ${Object.entries(PLAN_TEMPLATES).map(([k, t]) => `<button type="button" class="ob-tpl-btn" onclick="pmApplyTemplate('${k}')"><b class="t-xs">${t.label}</b><span class="t-xxs t-dim">${t.desc}</span></button>`).join('')}
+      </div>
+    </details>
+
+    ${!P.customPlans ? `<button type="button" class="g btn-xs btn-full" onclick="pmResetDefault()">↩ Repor plano original (${esc(P.defaultName)})</button>` : ''}`;
+
+  if (box && preserveScroll !== false) box.scrollTop = savedSt;
 }
 
 function openPlanManager() {
@@ -5509,7 +5581,7 @@ function openPlanManager() {
   o.className = 'modal-bg';
   o.setAttribute('role', 'dialog');
   o.onclick = e => { if (e.target === o) o.remove(); };
-  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:450px;max-height:88vh;overflow-y:auto">
+  o.innerHTML = `<div id="pmModalBox" class="c c-hi modal-box tl col" style="max-width:450px;max-height:88vh;overflow-y:auto">
     <div class="row-between">
       <div>
         <div class="t-xxs upper t-acc fw-b">⚙️ Personalização</div>
@@ -5528,53 +5600,12 @@ function openPlanManager() {
       <button class="b btn-xs shrink0" onclick="pmAddDay()">+ Dia</button>
     </div>
 
-    <div class="col-sm">
-      ${D.plans.days.map((dName, dIdx) => {
-        const exs = D.plans.map[dName] || [];
-        return `<div class="pm-day-card">
-          <div class="row-between">
-            <b class="t-acc">${esc(dName)} <span class="t-xxs t-dim">(${exs.length})</span></b>
-            <div class="row" style="gap:4px">
-              <button class="g btn-xs btn-sq" style="padding:3px 7px" onclick="pmRenameDay(${dIdx})" title="Renomear">✏️</button>
-              <button class="g btn-xs btn-sq btn-danger" style="padding:3px 7px" onclick="pmDelDay(${dIdx})" title="Apagar dia">🗑️</button>
-            </div>
-          </div>
-          ${exs.length ? exs.map((ex, ei) => {
-            const tm = EX_TYPES[getExType(ex)] || EX_TYPES.weight;
-            const sCnt = getPlanSetCount(dName, ex, ex);
-            return `<div class="pm-ex-row">
-              <span class="trunc f1"><b>${esc(ex)}</b> <span class="t-xxs t-dim">· ${sCnt}× · ${tm.ico}</span></span>
-              <div class="row" style="gap:3px;flex-shrink:0">
-                <button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmStepSets(${dIdx},${ei},-1)" title="Menos 1 série">−</button>
-                <button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmStepSets(${dIdx},${ei},1)" title="Mais 1 série">+</button>
-                ${ei > 0 ? `<button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmMoveEx(${dIdx},${ei},-1)" title="Subir">↑</button>` : ''}
-                ${ei < exs.length - 1 ? `<button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmMoveEx(${dIdx},${ei},1)" title="Descer">↓</button>` : ''}
-                <button class="g btn-xs btn-sq btn-danger" style="padding:2px 6px" onclick="pmDelEx(${dIdx},${ei})">✕</button>
-              </div>
-            </div>`;
-          }).join('') : `<div class="t-xxs t-mut">Sem exercícios ainda — adiciona abaixo.</div>`}
-          <div class="row mt1">
-            <input id="pmExInp_${dIdx}" class="i i-sm f1" placeholder="Adicionar exercício..." oninput="pmAutoType(${dIdx},this.value)" onkeydown="if(event.key==='Enter')pmAddEx(${dIdx})">
-            <select id="pmExType_${dIdx}" class="i i-sm" style="max-width:118px">
-              ${Object.entries(EX_TYPES).map(([k, m]) => `<option value="${k}">${m.ico} ${m.short}</option>`).join('')}
-            </select>
-            <button class="b btn-xs btn-sq shrink0" onclick="pmAddEx(${dIdx})">+</button>
-          </div>
-        </div>`;
-      }).join('')}
-    </div>
+    <div id="pmBody" class="col"></div>
 
-    <details class="pt2">
-      <summary class="t-xs t-gold fw-b">📋 Carregar um modelo pronto (${Object.keys(PLAN_TEMPLATES).length})</summary>
-      <div class="col-sm mt2">
-        ${Object.entries(PLAN_TEMPLATES).map(([k, t]) => `<button type="button" class="ob-tpl-btn" onclick="pmApplyTemplate('${k}')"><b class="t-xs">${t.label}</b><span class="t-xxs t-dim">${t.desc}</span></button>`).join('')}
-      </div>
-    </details>
-
-    ${!P.customPlans ? `<button type="button" class="g btn-xs btn-full" onclick="pmResetDefault()">↩ Repor plano original (${esc(P.defaultName)})</button>` : ''}
     <button class="b btn-sm btn-full mt1" onclick="document.getElementById('pmModal').remove()">Concluir</button>
   </div>`;
   document.body.append(o);
+  renderPlanManagerBody(false);
 }
 
 function openExChart(name) {
@@ -8444,7 +8475,8 @@ const MEGA_BOSSES = [
 ];
 
 const emptyMegaBossState = () => ({ pressure: 0, tiers: {}, lastUpYm: '', lastEscYm: '', months: {}, trophies: {}, claims: {} });
-let LEAGUE = { enabled: true, players: {}, hist: {}, feed: [], removed: {}, duels: {}, megaboss: emptyMegaBossState(), seenTs: 0, lastTs: 0, _lastAutoPush: 0, _rev: 0 };
+let LEAGUE = { enabled: true, players: {}, hist: {}, feed: [], removed: {}, duels: {}, megaboss: emptyMegaBossState(), broadcast: null, seenTs: 0, lastTs: 0, _lastAutoPush: 0, _rev: 0 };
+const BC_DISMISS_KEY = P.storageKey + '_bc_dismissed';
 try { LEAGUE = Object.assign(LEAGUE, JSON.parse(localStorage.getItem(LEAGUE_KEY) || '{}')); } catch (e) {}
 if (!LEAGUE.seenTs) LEAGUE.seenTs = LEAGUE.lastTs || Date.now();
 if (!LEAGUE.players || typeof LEAGUE.players !== 'object') LEAGUE.players = {};
@@ -11509,6 +11541,8 @@ async function leaguePush(ns, g, s1, customEv) {
     wk: st.wk, wkRel: st.cur.rel, wkXP: st.cur.xp, wkKm: st.cur.km, wkTrades: st.cur.trades,
     wkDuelRel: st.duel.rel, wkDuelTrades: st.duel.trades,
     mo: st.ym, moRel: st.mo.rel, moXP: st.mo.xp, moDmg: st.mo.dmg, moKm: st.mo.km, moTrades: st.mo.trades,
+    appVer: APP_VER,
+    pushOn: (typeof Notification !== 'undefined' && Notification.permission === 'granted') ? 1 : 0,
     ts: nowTs
   }, buildHeroSnapshot(s1));
 
@@ -11632,7 +11666,7 @@ async function leaguePoll(force) {
 
     // Leitura cirúrgica em paralelo (NUNCA baixa /backups/ de nenhum amigo!)
     const curWk = wkn(dnum(td()));
-    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw] = await Promise.all([
+    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw, bcRaw] = await Promise.all([
       fbJson(`${base}/players.json`),
       fbJson(`${base}/events.json`),
       fbJson(`${base}/meta/rev.json`),
@@ -11640,9 +11674,10 @@ async function leaguePoll(force) {
       fbJson(`${base}/history/${curWk - 1}.json`),
       fbJson(`${base}/meta/removed.json`),
       fbJson(`${base}/megaboss.json`),
-      fbJson(`${base}/meta/duels/${curWk}.json`)
+      fbJson(`${base}/meta/duels/${curWk}.json`),
+      fbJson(`${base}/meta/broadcast.json`)
     ]);
-    if (!playersRaw && !eventsRaw && !curHistRaw && !prevHistRaw && !removedRaw && !mbRaw && !duelsRaw) return;
+    if (!playersRaw && !eventsRaw && !curHistRaw && !prevHistRaw && !removedRaw && !mbRaw && !duelsRaw && !bcRaw) return;
     _lgLastFullTs = Date.now();
     if (+revRaw) _lgRev = +revRaw;
 
@@ -11661,6 +11696,12 @@ async function leaguePoll(force) {
     LEAGUE.players = playersRaw || {};
     LEAGUE.removed = (removedRaw && typeof removedRaw === 'object') ? removedRaw : {};
     LEAGUE.duels = (duelsRaw && typeof duelsRaw === 'object') ? duelsRaw : {};
+    const prevBcId = (LEAGUE.broadcast && LEAGUE.broadcast.id) || '';
+    LEAGUE.broadcast = (bcRaw && typeof bcRaw === 'object' && bcRaw.msg) ? bcRaw : null;
+    const newBcId = (LEAGUE.broadcast && LEAGUE.broadcast.id) || '';
+    if (newBcId && newBcId !== prevBcId && !isOnboardingNeeded() && lsg(BC_DISMISS_KEY) !== newBcId) {
+      setTimeout(() => { if (!document.hidden && !hasOpenModal()) R(); }, 80);
+    }
     LEAGUE.megaboss = Object.assign(emptyMegaBossState(), (mbRaw && typeof mbRaw === 'object') ? mbRaw : {});
     LEAGUE.hist = {};
     if (curHistRaw) LEAGUE.hist[curWk] = curHistRaw;
@@ -11699,6 +11740,7 @@ async function leaguePoll(force) {
           (+rem.achCnt || 0) !== mySnap.achCnt ||
           JSON.stringify(rem.heroLifts || []) !== JSON.stringify(mySnap.heroLifts) ||
           JSON.stringify(rem.runSnap || null) !== JSON.stringify(mySnap.runSnap || null) ||
+          String(rem.appVer || '') !== APP_VER ||
           JSON.stringify(rem.muscSnap || null) !== JSON.stringify(mySnap.muscSnap || null);
         if (diff && (!LEAGUE._lastAutoPush || (Date.now() - LEAGUE._lastAutoPush) > 15000)) {
           LEAGUE._lastAutoPush = Date.now();
@@ -13172,15 +13214,40 @@ let obState = {
   checking: false, existing: null
 };
 
+let _adminPreviewOb = false, _adminPrevPal = '';
+
+function adminStartOnboardingPreview() {
+  if (!isAdminOwner()) return;
+  _adminPrevPal = getActivePalette().id;
+  _adminPreviewOb = true;
+  obState = {
+    step: 1, name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
+    wkGoal: 3, tpl: 'ppl', planMode: 'tpl', customPlan: null, customLabel: '',
+    checking: false, existing: null
+  };
+  R();
+  scrollTo(0, 0);
+}
+
+function adminExitOnboardingPreview() {
+  _adminPreviewOb = false;
+  _obPlanHook = false;
+  if (_adminPrevPal) applyPalette(_adminPrevPal, false, true);
+  _adminPrevPal = '';
+  V = 'd';
+  R();
+  scrollTo(0, 0);
+}
+
 function obPickGender(g) {
   obState.gender = g === 'f' ? 'f' : 'm';
-  if (P.applyFriendProfile) P.applyFriendProfile({ name: obState.name || 'Atleta', gender: obState.gender });
-  applyPalette(getActivePalette().id, false, true);
+  if (!_adminPreviewOb && P.applyFriendProfile) P.applyFriendProfile({ name: obState.name || 'Atleta', gender: obState.gender });
+  if (!_adminPreviewOb) applyPalette(getActivePalette().id, false, true);
   R();
 }
 
 function obPickPalette(id) {
-  applyPalette(id, true, true);
+  applyPalette(id, !_adminPreviewOb, true);
   R();
 }
 
@@ -13216,7 +13283,7 @@ async function obNextStep() {
     if (slug === 'joao' || slug === 'midina') {
       return toast(`O nome "${name}" já está reservado na Liga — acrescenta o apelido (ex.: ${name} S.).`);
     }
-    if (!obState.existing) {
+    if (!_adminPreviewOb && !obState.existing) {
       obState.checking = true; R();
       try {
         const ctrl = new AbortController();
@@ -13271,6 +13338,11 @@ async function obNextStep() {
 }
 
 async function obSubmit(forceRecover) {
+  if (_adminPreviewOb) {
+    toast('👁️ Pré-visualização concluída! (Os teus dados não foram alterados)');
+    adminExitOnboardingPreview();
+    return;
+  }
   const name = ($('#obName')?.value ?? obState.name ?? '').trim();
   const kg = pn($('#obKg')?.value ?? obState.kg ?? '');
   let cm = pn($('#obCm')?.value ?? obState.cm ?? '');
@@ -13403,6 +13475,10 @@ function vOnboarding() {
   const step = Math.max(1, Math.min(3, +obState.step || 1));
 
   return `<div class="ob-wrap">
+    ${_adminPreviewOb ? `<div class="c c-warn row-between">
+      <div class="t-xs t-gold fw-b">👁️ Pré-visualização Admin (não altera os teus dados)</div>
+      <button type="button" class="b btn-xs shrink0" onclick="adminExitOnboardingPreview()">✕ Sair</button>
+    </div>` : ''}
     <div class="c c-hi hud-frame ob-hero">
       <div class="t-xxs upper t-acc fw-b">[ ! ] NOTIFICAÇÃO DO SISTEMA · ${APP_VER}</div>
       <div class="t-xl fw-b hud-font mt1">FOSTE ESCOLHIDO COMO JOGADOR</div>
@@ -15034,54 +15110,510 @@ async function adminRestoreFriend(slug) {
   }
 }
 
-function vAdminLeagueMgr() {
-  if (!isAdminOwner()) return '';
-  const friends = getAdminManageableFriends();
-  const removedEntries = Object.entries(LEAGUE.removed || {}).filter(([sl]) => sl && sl !== 'joao' && sl !== 'midina');
-  return `<div class="c col" style="border-color:rgba(255,77,109,0.34)">
+/* ===== v11.2: AVISO GLOBAL (BROADCAST), CRASH LOG & CENTRO DE CONTROLO ADMIN ===== */
+function dismissBroadcastBanner(id) {
+  if (id) lss(BC_DISMISS_KEY, String(id));
+  R();
+}
+
+function vBroadcastBanner() {
+  const bc = LEAGUE && LEAGUE.broadcast;
+  if (!bc || !bc.msg || !bc.id) return '';
+  if (lsg(BC_DISMISS_KEY) === String(bc.id)) return '';
+  return `<div class="c c-warn hud-frame bc-banner">
+    <div class="row-between">
+      <span class="t-xxs upper t-gold fw-b">[ ! ] AVISO DO SISTEMA · ${esc(bc.from || 'Admin')}</span>
+      <button type="button" class="g btn-xs btn-sq" style="padding:2px 6px" onclick="dismissBroadcastBanner('${jsEsc(bc.id)}')" title="Fechar aviso">✕</button>
+    </div>
+    <div class="t-xs mt1">${esc(bc.msg)}</div>
+  </div>`;
+}
+
+let _errSentCount = 0;
+const _errSentSet = new Set();
+
+function reportClientError(msg, src) {
+  try {
+    if (_errSentCount >= 3) return;
+    const cleanMsg = String(msg || '').trim().slice(0, 220);
+    if (!cleanMsg || /resizeobserver|script error\.?$|aborterror|load failed|failed to fetch|networkerror/i.test(cleanMsg)) return;
+    if (_errSentSet.has(cleanMsg)) return;
+    _errSentSet.add(cleanMsg);
+    _errSentCount++;
+    const fbUrl = (typeof DUO !== 'undefined' && DUO.url) || DEFAULT_FB_URL;
+    if (!fbUrl || !/^https?:$/.test(location.protocol)) return;
+    const ts = Date.now();
+    const slug = getMySlug() || 'anon';
+    const who = (typeof DUO !== 'undefined' && DUO.me) || P.defaultName || slug;
+    const key = `${ts}_${fbSafeKey(slug)}`;
+    fetch(`${fbUrl}/rooms/${LEAGUE_ROOM}/meta/errors/${encodeURIComponent(key)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ts, who, slug, ver: APP_VER, view: V,
+        msg: cleanMsg, src: String(src || '').slice(0, 120)
+      }),
+      keepalive: true
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function fmtAgo(ts) {
+  const t = +ts || 0;
+  if (!t) return 'nunca';
+  const diff = Math.max(0, Math.floor((Date.now() - t) / 1000));
+  if (diff < 60) return 'agora';
+  if (diff < 3600) return `há ${Math.floor(diff / 60)}m`;
+  if (diff < 86400) return `há ${Math.floor(diff / 3600)}h`;
+  return `há ${Math.floor(diff / 86400)}d`;
+}
+
+const ADMIN_UI = { errs: null, errsLoading: false, diag: null, diagLoading: false };
+
+function getAdminAllPlayers() {
+  const map = {};
+  Object.entries(LEAGUE.players || {}).forEach(([slug, p]) => {
+    if (!slug || !p || !p.name) return;
+    map[slug] = {
+      slug, name: p.name, gender: p.gender === 'f' ? 'f' : 'm',
+      lv: +p.lv || 1, appVer: p.appVer || '—',
+      ts: +p.ts || 0, totTr: p.totTr != null ? +p.totTr : null,
+      pushOn: !!p.pushOn, coupleRoom: p.coupleRoom || '', coupleLabel: p.coupleLabel || ''
+    };
+  });
+  return Object.values(map).sort((a, b) => (b.ts - a.ts) || a.name.localeCompare(b.name, 'pt-PT'));
+}
+
+async function adminLoadErrors(silent) {
+  if (!isAdminOwner()) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  ADMIN_UI.errsLoading = true;
+  if (!silent) R();
+  try {
+    const raw = await fbJson(`${fbUrl}/rooms/${LEAGUE_ROOM}/meta/errors.json`);
+    const list = Object.entries(raw || {})
+      .map(([k, v]) => Object.assign({ _k: k }, v || {}))
+      .filter(x => x && x.msg)
+      .sort((a, b) => (+b.ts || 0) - (+a.ts || 0))
+      .slice(0, 30);
+    ADMIN_UI.errs = list;
+  } catch (e) {
+    ADMIN_UI.errs = [];
+  }
+  ADMIN_UI.errsLoading = false;
+  R();
+}
+
+async function adminClearErrors() {
+  if (!isAdminOwner()) return;
+  if (!confirm('Limpar todo o registo de erros da Liga?')) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  try {
+    await fetch(`${fbUrl}/rooms/${LEAGUE_ROOM}/meta/errors.json`, { method: 'DELETE' });
+    ADMIN_UI.errs = [];
+    toast('🧹 Registo de erros limpo!');
+    R();
+  } catch (e) {
+    toast('⚠️ Erro ao limpar registo.');
+  }
+}
+
+async function adminRunDiag() {
+  if (!isAdminOwner()) return;
+  ADMIN_UI.diagLoading = true;
+  R();
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  let fbOk = false, fbMs = 0;
+  try {
+    const t0 = performance.now();
+    const r = await fetch(`${fbUrl}/rooms/${LEAGUE_ROOM}/meta/rev.json`, { cache: 'no-store' });
+    fbMs = Math.round(performance.now() - t0);
+    fbOk = !!(r && r.ok);
+  } catch (e) {}
+
+  let pushOk = false, pushMs = 0;
+  try {
+    const t0 = performance.now();
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 4000);
+    const r = await fetch(PUSH_WORKER_URL, { method: 'OPTIONS', signal: ctrl.signal }).catch(() => fetch(PUSH_WORKER_URL, { method: 'GET', mode: 'no-cors', signal: ctrl.signal }));
+    clearTimeout(tid);
+    pushMs = Math.round(performance.now() - t0);
+    pushOk = !!r;
+  } catch (e) {}
+
+  let lsBytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      lsBytes += (k ? k.length : 0) + ((localStorage.getItem(k) || '').length);
+    }
+  } catch (e) {}
+  const lsKB = Math.round((lsBytes * 2) / 1024);
+  const lsPct = Math.min(100, Math.round((lsKB / 5120) * 100));
+
+  let swTxt = 'Inativo';
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      swTxt = reg && reg.active ? '✅ Ativo' : '⏳ A registar';
+    } else swTxt = 'Não suportado';
+  } catch (e) {}
+
+  ADMIN_UI.diag = {
+    ts: Date.now(), fbOk, fbMs, pushOk, pushMs, lsKB, lsPct, swTxt,
+    notif: (typeof Notification !== 'undefined') ? Notification.permission : 'n/a',
+    players: Object.keys(LEAGUE.players || {}).length
+  };
+  ADMIN_UI.diagLoading = false;
+  R();
+  toast('🩺 Diagnóstico concluído!');
+}
+
+async function adminSendBroadcast() {
+  if (!isAdminOwner()) return;
+  const msg = ($('#admBcTxt')?.value || '').trim();
+  const alsoPush = !!($('#admBcPush')?.checked);
+  if (!msg || msg.length < 3) return toast('Escreve a mensagem do aviso global.');
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return toast('Firebase não configurado.');
+  const payload = { id: 'bc_' + Date.now(), msg: msg.slice(0, 260), from: DUO.me || 'João', ts: Date.now() };
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    const revTs = Date.now();
+    await fetch(`${base}/meta.json`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ broadcast: payload, rev: revTs })
+    });
+    LEAGUE.broadcast = payload;
+    _lgRev = revTs;
+    saveLeagueCache();
+    if (alsoPush) {
+      sendLeaguePush('📣 Aviso do Sistema · GYM RPG', payload.msg);
+    }
+    toast(alsoPush ? '📣 Aviso publicado + Push enviado a todos!' : '📣 Aviso global publicado na app!');
+    R();
+  } catch (e) {
+    toast('⚠️ Erro ao publicar aviso.');
+  }
+}
+
+async function adminClearBroadcast() {
+  if (!isAdminOwner()) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    const revTs = Date.now();
+    await fetch(`${base}/meta.json`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ broadcast: null, rev: revTs })
+    });
+    LEAGUE.broadcast = null;
+    _lgRev = revTs;
+    saveLeagueCache();
+    toast('🗑️ Aviso global removido.');
+    R();
+  } catch (e) {
+    toast('⚠️ Erro ao remover aviso.');
+  }
+}
+
+async function openAdminPinModal(slug, name) {
+  if (!isAdminOwner() || !slug) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return toast('Firebase não configurado.');
+  toast('🔐 A consultar PIN...');
+  let curPin = '';
+  try {
+    const raw = await fbJson(`${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}/p/pin.json`);
+    if (raw != null) curPin = String(raw);
+  } catch (e) {}
+
+  const old = $('#admPinModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'admPinModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:390px">
     <div class="row-between">
       <div>
-        <b class="t-red">🛡️ Gerir Amigos da Liga (Só João)</b>
-        <div class="t-xxs t-dim">Remove amigos que já não querem participar na Liga ou no jogo</div>
+        <div class="t-xxs upper t-acc fw-b">🔐 Suporte de Conta (Só João)</div>
+        <div class="t-lg fw-b hud-font">${esc(name)} <span class="t-xs t-dim">(@${esc(slug)})</span></div>
       </div>
-      <button class="g btn-xs btn-sq" onclick="leaguePoll(true)" title="Atualizar lista">🔄</button>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('admPinModal').remove()">✕</button>
     </div>
-    ${friends.length ? `<div class="col-sm">
-      ${friends.map(f => `<div class="adm-friend-row">
-        <div style="min-width:0">
-          <div class="t-xs fw-b trunc">${f.gender === 'f' ? '♀️' : '♂️'} ${esc(f.name)} <span class="t-xxs t-dim">· Nv ${f.lv}</span></div>
-          <div class="t-xxs t-mut trunc">@${esc(f.slug)}${f.coupleLabel ? ` · 💞 ${esc(f.coupleLabel)}` : ''}</div>
-        </div>
-        <button class="g btn-xs btn-sq btn-danger shrink0" onclick="openAdminRemoveFriendModal('${jsEsc(f.slug)}')">🗑️ Remover</button>
-      </div>`).join('')}
-    </div>` : `<div class="subbox t-xs t-mut tc">Sem outros amigos ativos na Liga neste momento.</div>`}
-    ${removedEntries.length ? `<details class="pt2">
-      <summary class="t-xxs t-dim fw-b">🚫 Removidos (${removedEntries.length}) — tocar para re-autorizar</summary>
-      <div class="col-sm mt2">
-        ${removedEntries.map(([sl, info]) => `<div class="adm-friend-row">
-          <span class="t-xs trunc">${esc((info && info.name) || sl)} <span class="t-xxs t-mut">(@${esc(sl)})</span></span>
-          <button class="g btn-xs btn-sq shrink0" onclick="adminRestoreFriend('${jsEsc(sl)}')">↩ Re-autorizar</button>
-        </div>`).join('')}
+    <div class="subbox row-between">
+      <span class="t-xs t-dim">PIN atual no backup:</span>
+      <b class="t-lg hud-font num ${curPin ? 't-gold' : 't-mut'}">${curPin ? esc(curPin) : 'Sem PIN'}</b>
+    </div>
+    <label class="t-xs t-dim">Definir novo PIN de 4 dígitos:
+      <input id="admNewPinInp" class="i i-sm mt1" inputmode="numeric" maxlength="4" placeholder="Ex: 1234" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,4)">
+    </label>
+    <div class="g2 mt1">
+      <button class="b btn-sm" onclick="adminSetFriendPin('${jsEsc(slug)}','${jsEsc(name)}')">💾 Guardar PIN</button>
+      <button class="g btn-sm btn-danger" onclick="adminClearFriendPin('${jsEsc(slug)}','${jsEsc(name)}')">🔓 Limpar PIN</button>
+    </div>
+  </div>`;
+  document.body.append(o);
+}
+
+async function adminSetFriendPin(slug, name) {
+  if (!isAdminOwner() || !slug) return;
+  const pin = String($('#admNewPinInp')?.value || '').replace(/\D/g, '').slice(0, 4);
+  if (pin.length !== 4) return toast('Introduz 4 dígitos para o novo PIN.');
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  try {
+    const r = await fetch(`${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}/p/pin.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pin)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const modal = $('#admPinModal'); if (modal) modal.remove();
+    toast(`🔐 PIN de ${name} atualizado para ${pin}!`);
+  } catch (e) {
+    toast('⚠️ Erro ao atualizar PIN.');
+  }
+}
+
+async function adminClearFriendPin(slug, name) {
+  if (!isAdminOwner() || !slug) return;
+  if (!confirm(`Remover o PIN de ${name}? Assim pode recuperar a conta sem pedir PIN.`)) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  try {
+    await fetch(`${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}/p/pin.json`, { method: 'DELETE' });
+    const modal = $('#admPinModal'); if (modal) modal.remove();
+    toast(`🔓 PIN de ${name} removido!`);
+  } catch (e) {
+    toast('⚠️ Erro ao limpar PIN.');
+  }
+}
+
+async function adminDownloadBackup(slug, name) {
+  if (!isAdminOwner() || !slug) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return toast('Firebase não configurado.');
+  toast(`💾 A descarregar backup de ${name}...`);
+  try {
+    const url = (slug === 'joao' || slug === 'midina')
+      ? `${fbUrl}/rooms/${encodeURIComponent(DUO.room || 'joao-midina')}/backups/${encodeURIComponent(slug)}.json`
+      : `${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}.json`;
+    const raw = await fbJson(url);
+    if (!raw || typeof raw !== 'object') return toast(`Sem backup encontrado na nuvem para ${name}.`);
+    const decoded = fbDecodeKeys(raw);
+    const txt = JSON.stringify(decoded, null, 1);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json;charset=utf-8' }));
+    a.download = `gym-rpg-backup-${slugify(slug)}-${td()}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    toast(`✅ Backup de ${name} (${(decoded.ss || []).length} treinos) descarregado!`);
+  } catch (e) {
+    toast('⚠️ Erro ao descarregar backup.');
+  }
+}
+
+async function adminDeleteFeedItem(ts) {
+  if (!isAdminOwner() || !ts) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    await fetch(`${base}/events/${encodeURIComponent(ts)}.json`, { method: 'DELETE' });
+    await bumpRoomRev(base);
+    LEAGUE.feed = (LEAGUE.feed || []).filter(e => !e || String(e.ts) !== String(ts));
+    saveLeagueCache();
+    toast('🗑️ Evento removido do Feed da Liga.');
+    R();
+  } catch (e) {
+    toast('⚠️ Erro ao apagar evento.');
+  }
+}
+
+async function adminCancelDuel(duelId) {
+  if (!isAdminOwner() || !duelId) return;
+  if (!confirm('Cancelar e apagar este Duelo 1v1 da semana atual?')) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  try {
+    const curWk = wkn(dnum(td()));
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    await fetch(`${base}/meta/duels/${curWk}/${encodeURIComponent(duelId)}.json`, { method: 'DELETE' });
+    await bumpRoomRev(base);
+    if (LEAGUE.duels) delete LEAGUE.duels[duelId];
+    saveLeagueCache();
+    toast('⚔️ Duelo cancelado.');
+    R();
+  } catch (e) {
+    toast('⚠️ Erro ao cancelar duelo.');
+  }
+}
+
+function vAdminLeagueMgr() {
+  if (!isAdminOwner()) return '';
+  const allPlayers = getAdminAllPlayers();
+  const removedEntries = Object.entries(LEAGUE.removed || {}).filter(([sl]) => sl && sl !== 'joao' && sl !== 'midina');
+  const bc = LEAGUE && LEAGUE.broadcast;
+  const curWk = wkn(dnum(td()));
+  const activeDuels = Object.values(LEAGUE.duels || {}).filter(d => d && +d.wk === curWk);
+  const recentFeed = (LEAGUE.feed || []).slice(0, 8);
+  const mbSt = computeMegaBossState(S());
+  const errCnt = Array.isArray(ADMIN_UI.errs) ? ADMIN_UI.errs.length : null;
+  const diag = ADMIN_UI.diag;
+
+  return `<div class="c col" style="border-color:rgba(255,77,109,0.42)">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-red fw-b">[ ! ] ACESSO RESERVADO</div>
+        <b class="hud-font t-red">🛡️ Centro de Controlo Admin (Só João)</b>
       </div>
-    </details>` : ''}
-    ${(() => {
-      const mbSt = computeMegaBossState(S());
-      return `<details class="pt2">
-        <summary class="t-xs t-gold fw-b">🐉 Controlo do Mega-Boss Mensal (${esc(mbSt.boss.mes)}) ▾</summary>
-        <div class="col-sm mt2">
-          <div class="subbox t-xxs t-dim num">
-            <b>${esc(mbSt.boss.ico + ' ' + mbSt.boss.name)}</b><br>
-            Estado: <b>${mbSt.isPreSeason ? '🔥 Pré-Temporada (bloqueado até 01/01)' : mbSt.dead ? '💀 Derrotado' : '⚔️ Ativo'}</b> · Tier ${mbSt.tier} · HP Alvo: <b class="t-acc">${fx(mbSt.maxHP)}</b>
+      <div class="row" style="gap:5px">
+        <button type="button" class="g btn-xs" onclick="adminStartOnboardingPreview()" title="Testar ecrã inicial de amigo novo">👁️ Onboarding</button>
+        <button type="button" class="g btn-xs btn-sq" onclick="leaguePoll(true);adminLoadErrors(true)" title="Atualizar dados">🔄</button>
+      </div>
+    </div>
+
+    <details class="guide-item" open>
+      <summary class="guide-sum">
+        <span class="fw-b">📡 Radar da Liga &amp; Suporte (${allPlayers.length} atletas)</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        ${allPlayers.length ? allPlayers.map(p => {
+          const isCurVer = p.appVer === APP_VER;
+          const isCore = p.slug === 'joao' || p.slug === 'midina';
+          return `<div class="adm-friend-row">
+            <div class="f1" style="min-width:0">
+              <div class="row" style="gap:5px">
+                <b class="t-xs trunc">${p.gender === 'f' ? '♀️' : '♂️'} ${esc(p.name)}</b>
+                <span class="adm-ver-pill ${isCurVer ? 'ok' : 'old'}">${esc(p.appVer)}</span>
+                <span class="t-xxs" title="${p.pushOn ? 'Push ativo' : 'Push inativo ou por reportar'}">${p.pushOn ? '🔔' : '🔕'}</span>
+              </div>
+              <div class="t-xxs t-dim num trunc">Nv ${p.lv}${p.totTr != null ? ` · ${p.totTr} tr` : ''} · sync ${fmtAgo(p.ts)}${p.coupleLabel ? ` · 💞 ${esc(p.coupleLabel)}` : ''}</div>
+            </div>
+            <div class="row shrink0" style="gap:3px">
+              ${!isCore ? `<button type="button" class="g btn-xs btn-sq" style="padding:3px 6px" onclick="openAdminPinModal('${jsEsc(p.slug)}','${jsEsc(p.name)}')" title="Consultar ou repor PIN">🔐</button>` : ''}
+              <button type="button" class="g btn-xs btn-sq" style="padding:3px 6px" onclick="adminDownloadBackup('${jsEsc(p.slug)}','${jsEsc(p.name)}')" title="Descarregar backup JSON">💾</button>
+              ${!isCore ? `<button type="button" class="g btn-xs btn-sq btn-danger" style="padding:3px 6px" onclick="openAdminRemoveFriendModal('${jsEsc(p.slug)}')" title="Remover da Liga">🗑️</button>` : ''}
+            </div>
+          </div>`;
+        }).join('') : `<div class="subbox t-xs t-mut tc">Sem atletas carregados ainda.</div>`}
+        ${removedEntries.length ? `<details class="pt2">
+          <summary class="t-xxs t-dim fw-b">🚫 Removidos (${removedEntries.length}) — tocar para re-autorizar</summary>
+          <div class="col-sm mt2">
+            ${removedEntries.map(([sl, info]) => `<div class="adm-friend-row">
+              <span class="t-xs trunc">${esc((info && info.name) || sl)} <span class="t-xxs t-mut">(@${esc(sl)})</span></span>
+              <button type="button" class="g btn-xs btn-sq shrink0" onclick="adminRestoreFriend('${jsEsc(sl)}')">↩ Re-autorizar</button>
+            </div>`).join('')}
           </div>
-          <div class="g3 mt1">
-            <label class="t-xxs t-dim">Atletas base<input id="admMbPlayers" class="i i-sm mt1" inputmode="numeric" value="${mbSt.basePlayers}"></label>
-            <label class="t-xxs t-dim">Ajuste HP (×)<input id="admMbMult" class="i i-sm mt1" inputmode="decimal" value="${fm(mbSt.hpMult)}"></label>
-            <label class="t-xxs t-dim">Pressão (%)<input id="admMbPress" class="i i-sm mt1" inputmode="numeric" value="${mbSt.pressurePct}"></label>
-          </div>
-          <button class="b btn-xs btn-full mt1" onclick="adminSaveMegaBossCfg()">💾 Atualizar HP do Mega-Boss</button>
+        </details>` : ''}
+      </div>
+    </details>
+
+    <details class="guide-item">
+      <summary class="guide-sum">
+        <span class="fw-b">📣 Aviso Global do Sistema ${bc && bc.msg ? '<span class="t-gold">· ATIVO</span>' : ''}</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        ${bc && bc.msg ? `<div class="subbox t-xs" style="border-color:rgba(255,209,102,0.45)">
+          <div class="t-xxs t-gold fw-b">Aviso atual (${fmtAgo(bc.ts)}):</div>
+          <div class="mt1">${esc(bc.msg)}</div>
+          <button type="button" class="g btn-xs btn-danger mt2" onclick="adminClearBroadcast()">🗑️ Desligar Aviso Atual</button>
+        </div>` : ''}
+        <textarea id="admBcTxt" class="i i-sm" rows="2" maxlength="260" placeholder="Ex: Nova versão ${APP_VER} disponível! Vai a Dados → Forçar atualização."></textarea>
+        <label class="row t-xs t-dim" style="cursor:pointer">
+          <input id="admBcPush" type="checkbox" style="accent-color:var(--accent);width:15px;height:15px">
+          <span>Enviar também notificação Push a todos os atletas</span>
+        </label>
+        <button type="button" class="b btn-xs btn-full" onclick="adminSendBroadcast()">📣 Publicar Aviso Global</button>
+      </div>
+    </details>
+
+    <details class="guide-item">
+      <summary class="guide-sum">
+        <span class="fw-b">🐛 Registo de Erros (Crash Log) ${errCnt != null ? `<span class="${errCnt ? 't-red' : 't-acc'}">(${errCnt})</span>` : ''}</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        <div class="row">
+          <button type="button" class="b btn-xs f1" ${ADMIN_UI.errsLoading ? 'disabled' : ''} onclick="adminLoadErrors(false)">${ADMIN_UI.errsLoading ? '⏳ A ler...' : '🔄 Verificar Erros na Nuvem'}</button>
+          ${errCnt ? `<button type="button" class="g btn-xs btn-danger shrink0" onclick="adminClearErrors()">🧹 Limpar</button>` : ''}
         </div>
-      </details>`;
-    })()}
+        ${ADMIN_UI.errs === null
+          ? `<div class="t-xxs t-mut">Toca acima para consultar erros reportados pelos telemóveis dos jogadores.</div>`
+          : ADMIN_UI.errs.length
+            ? ADMIN_UI.errs.map(er => `<div class="subbox col-sm" style="padding:7px 9px;border-color:rgba(255,77,109,0.35)">
+                <div class="row-between t-xxs">
+                  <b class="t-red">${esc(er.who || er.slug || 'Atleta')} · ${esc(er.ver || '?')} · aba ${esc(er.view || '?')}</b>
+                  <span class="t-mut">${fmtAgo(er.ts)}</span>
+                </div>
+                <div class="t-xs" style="word-break:break-word">${esc(er.msg)}</div>
+                ${er.src ? `<div class="t-xxs t-mut trunc">${esc(er.src)}</div>` : ''}
+              </div>`).join('')
+            : `<div class="subbox t-xs t-acc tc">✅ Zero erros reportados! Tudo a correr limpo.</div>`}
+      </div>
+    </details>
+
+    <details class="guide-item">
+      <summary class="guide-sum">
+        <span class="fw-b">🩺 Diagnóstico de Infraestrutura</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        <button type="button" class="b btn-xs btn-full" ${ADMIN_UI.diagLoading ? 'disabled' : ''} onclick="adminRunDiag()">${ADMIN_UI.diagLoading ? '⏳ A testar serviços...' : '🩺 Correr Diagnóstico (1 toque)'}</button>
+        ${diag ? `<div class="g2 mt1 t-xs num">
+          <div class="subbox"><div class="t-xxs t-dim">Firebase RTDB</div><b class="${diag.fbOk ? 't-acc' : 't-red'}">${diag.fbOk ? `✅ ${diag.fbMs} ms` : '❌ Sem resposta'}</b></div>
+          <div class="subbox"><div class="t-xxs t-dim">Worker Push</div><b class="${diag.pushOk ? 't-acc' : 't-gold'}">${diag.pushOk ? `✅ ${diag.pushMs} ms` : '⚠️ Inacessível'}</b></div>
+          <div class="subbox"><div class="t-xxs t-dim">Armazenamento</div><b class="${diag.lsPct > 75 ? 't-red' : 't-soft'}">${diag.lsKB} KB (${diag.lsPct}%)</b></div>
+          <div class="subbox"><div class="t-xxs t-dim">Service Worker</div><b>${diag.swTxt}</b></div>
+        </div>
+        <div class="t-xxs t-mut">Notificações neste telemóvel: <b>${esc(diag.notif)}</b> · Testado ${fmtAgo(diag.ts)}</div>` : ''}
+      </div>
+    </details>
+
+    <details class="guide-item">
+      <summary class="guide-sum">
+        <span class="fw-b">🧹 Moderação (Feed &amp; Duelos 1v1)</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        <div class="t-xxs upper t-dim fw-b">Duelos desta semana (${activeDuels.length})</div>
+        ${activeDuels.length ? activeDuels.map(d => `<div class="adm-friend-row">
+          <span class="t-xs trunc">⚔️ <b>${esc(d.fromName)}</b> vs <b>${esc(d.toName)}</b> <span class="t-xxs t-dim">(${esc(d.status)})</span></span>
+          <button type="button" class="g btn-xs btn-sq btn-danger shrink0" onclick="adminCancelDuel('${jsEsc(d.id)}')">✕</button>
+        </div>`).join('') : `<div class="t-xxs t-mut">Sem duelos esta semana.</div>`}
+        <div class="t-xxs upper t-dim fw-b mt2">Últimos eventos no Feed (${recentFeed.length})</div>
+        ${recentFeed.length ? recentFeed.map(ev => `<div class="adm-friend-row">
+          <span class="t-xxs trunc"><b>${esc(ev.who || '?')}</b>: ${esc(ev.text || ev.day || ev.type || '')}</span>
+          <button type="button" class="g btn-xs btn-sq btn-danger shrink0" onclick="adminDeleteFeedItem('${jsEsc(ev.ts)}')" title="Apagar do Feed">✕</button>
+        </div>`).join('') : `<div class="t-xxs t-mut">Feed vazio.</div>`}
+      </div>
+    </details>
+
+    <details class="guide-item">
+      <summary class="guide-sum">
+        <span class="fw-b">🐉 Controlo do Mega-Boss Mensal (${esc(mbSt.boss.mes)})</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        <div class="subbox t-xxs t-dim num">
+          <b>${esc(mbSt.boss.ico + ' ' + mbSt.boss.name)}</b><br>
+          Estado: <b>${mbSt.isPreSeason ? '🔥 Pré-Temporada (bloqueado até 01/01)' : mbSt.dead ? '💀 Derrotado' : '⚔️ Ativo'}</b> · Tier ${mbSt.tier} · HP Alvo: <b class="t-acc">${fx(mbSt.maxHP)}</b>
+        </div>
+        <div class="g3 mt1">
+          <label class="t-xxs t-dim">Atletas base<input id="admMbPlayers" class="i i-sm mt1" inputmode="numeric" value="${mbSt.basePlayers}"></label>
+          <label class="t-xxs t-dim">Ajuste HP (×)<input id="admMbMult" class="i i-sm mt1" inputmode="decimal" value="${fm(mbSt.hpMult)}"></label>
+          <label class="t-xxs t-dim">Pressão (%)<input id="admMbPress" class="i i-sm mt1" inputmode="numeric" value="${mbSt.pressurePct}"></label>
+        </div>
+        <button class="b btn-xs btn-full mt1" onclick="adminSaveMegaBossCfg()">💾 Atualizar HP do Mega-Boss</button>
+      </div>
+    </details>
   </div>`;
 }
 
@@ -15213,6 +15745,8 @@ function renderBnav() {
     </button>`).join('')}</div>`;
 }
 
+let _prevSubKey = '';
+
 function R() {
   if (ch) { ch.destroy(); ch = null; }
   if (V !== 'h' && scanMode) { scanMode = false; scanSel = ''; face = 'video'; }
@@ -15220,7 +15754,7 @@ function R() {
   syncBgMode();
 
   const top = $('#topbar'), nav = $('#bnav');
-  if (isOnboardingNeeded()) {
+  if (isOnboardingNeeded() || _adminPreviewOb) {
     if (top) top.style.display = 'none';
     if (nav) nav.style.display = 'none';
     $('#m').innerHTML = vOnboarding();
@@ -15233,8 +15767,15 @@ function R() {
 
   const views = { h: vHero, t: vTreino, a: vArena, p: vProgresso, d: vDados };
   const mainEl = $('#m');
+  const curSubKey = `${V}|${subT}|${subP}|${day}`;
+  const keepScroll = (V === _prevV && curSubKey === _prevSubKey);
+  const savedY = keepScroll ? (window.scrollY || document.documentElement.scrollTop || 0) : 0;
+  const prevMinH = keepScroll ? mainEl.offsetHeight : 0;
+  _prevSubKey = curSubKey;
+
   try {
-    mainEl.innerHTML = (views[V] || vHero)();
+    if (keepScroll && prevMinH > 0) mainEl.style.minHeight = prevMinH + 'px';
+    mainEl.innerHTML = vBroadcastBanner() + (views[V] || vHero)();
     if (V !== _prevV) {
       _prevV = V;
       mainEl.classList.remove('view-anim');
@@ -15246,8 +15787,12 @@ function R() {
     if (V === 'a') mountArena();
     if (V === 't' && subT === 'log') { pm0 = pmul(); upd(); }
     if (V === 'p' && subP === 'ev') dc();
+    if (keepScroll && savedY > 0) window.scrollTo(0, savedY);
+    if (keepScroll) mainEl.style.minHeight = '';
   } catch (err) {
+    if (keepScroll) mainEl.style.minHeight = '';
     const msg = (err && (err.message || String(err))) || 'Erro desconhecido';
+    reportClientError(msg, 'R():' + V);
     $('#m').innerHTML = `<div class="c c-danger col">
       <b class="t-red">⚠️ Erro ao abrir este separador (${esc(APP_VER)})</b>
       <div class="subbox t-xs" style="word-break:break-word">${esc(msg)}</div>
@@ -15361,6 +15906,15 @@ function boot() {
   });
   window.addEventListener('online', () => {
     if (DUO.url && fbSyncEnabled() && (!CL.fbOk || CL.fbDirty)) setTimeout(() => fbCloudPull(false), 1000);
+  });
+  window.addEventListener('error', e => {
+    if (!e || !e.message) return;
+    reportClientError(e.message, (e.filename ? e.filename.split('/').pop() : '') + (e.lineno ? ':' + e.lineno : ''));
+  });
+  window.addEventListener('unhandledrejection', e => {
+    const r = e && e.reason;
+    const msg = (r && (r.message || String(r))) || '';
+    if (msg) reportClientError(msg, 'promise');
   });
 }
 
