@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.3.1 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.3.2 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -117,6 +117,57 @@ const FB_API_KEY = 'AIzaSyAgXer62zX-vRjkPQBmy64M_CqbzGD2Dus';
 const FB_ADMIN_UID = 'oTWFY2ODdJWI3iyYuPEIXFzcxpq2';
 const FB_MIDINA_UID = 'Vqbg9QS0NJQXTYdaTwzEwZE0A3s2';
 const FB_AUTH_KEY = P.storageKey + '_fbauth_v1';
+const INVITE_CODE_KEY = 'gymrpg_league_invite_code';
+let _inviteFromLink = false;
+let _fbaShowManualCode = false;
+
+function getSavedInviteCode() {
+  try { return String(localStorage.getItem(INVITE_CODE_KEY) || '').trim().toUpperCase(); }
+  catch (e) { return ''; }
+}
+
+function saveInviteCode(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (!c) return '';
+  try { localStorage.setItem(INVITE_CODE_KEY, c); } catch (e) {}
+  return c;
+}
+
+function captureInviteCodeFromUrl() {
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    let raw = sp.get('c') || sp.get('code') || sp.get('convite') || '';
+    let fromHash = false;
+    if (!raw && location.hash) {
+      const m = location.hash.match(/(?:^|[#&?])(?:c|code|convite)=([^&]+)/i);
+      if (m) { raw = decodeURIComponent(m[1]); fromHash = true; }
+    }
+    const clean = String(raw || '').trim().toUpperCase();
+    if (/^[A-Z0-9_-]{3,32}$/.test(clean)) {
+      saveInviteCode(clean);
+      _inviteFromLink = true;
+      try {
+        if (!fromHash) {
+          sp.delete('c'); sp.delete('code'); sp.delete('convite');
+          const qs = sp.toString();
+          const cleanUrl = location.pathname + (qs ? '?' + qs : '') + (location.hash || '');
+          history.replaceState(null, '', cleanUrl);
+        } else {
+          history.replaceState(null, '', location.pathname + (location.search || ''));
+        }
+      } catch (e) {}
+      return clean;
+    }
+  } catch (e) {}
+  return getSavedInviteCode();
+}
+captureInviteCodeFromUrl();
+
+function getEffectiveInviteCode() {
+  const lgCode = (typeof LEAGUE !== 'undefined' && LEAGUE && LEAGUE.inviteCode) ? String(LEAGUE.inviteCode).trim().toUpperCase() : '';
+  return lgCode || getSavedInviteCode() || '';
+}
+
 
 let FBA = { uid: '', email: '', idToken: '', refreshToken: '', exp: 0, memberOk: false, busy: false, err: '' };
 try {
@@ -250,6 +301,7 @@ async function fbCheckOrJoinLeague(inviteCode) {
     });
     if (putR && putR.ok) {
       FBA.memberOk = true;
+      saveInviteCode(cleanCode);
       saveFbAuth();
       return { ok: true };
     }
@@ -310,6 +362,7 @@ let _fbaMode = 'login';
 
 function openFbAuthModal(mode) {
   _fbaMode = (mode === 'signup' || mode === 'code') ? mode : 'login';
+  _fbaShowManualCode = false;
   if (!P.isFriendsApp && _fbaMode !== 'login') _fbaMode = 'login';
   const old = $('#fbAuthModal'); if (old) old.remove();
   const o = document.createElement('div');
@@ -337,16 +390,23 @@ function renderFbAuthModalBody() {
   const isFr = !!P.isFriendsApp;
   const needCodeOnly = isFbAuthed() && !FBA.memberOk && isFr;
   if (needCodeOnly) _fbaMode = 'code';
+  const autoCode = getEffectiveInviteCode();
+  const hideCodeInp = !!(autoCode && !_fbaShowManualCode);
 
   if (_fbaMode === 'code') {
     body.innerHTML = `
-      <div class="subbox t-xs t-dim">Sessão iniciada como <b class="t-acc">${esc(FBA.email)}</b>. Falta só validar o <b>Código da Liga</b> (pede ao João no WhatsApp) para desbloquear o ranking e os backups.</div>
-      <label class="t-xs t-dim">🔑 Código Secreto da Liga
-        <input id="fbaCode" class="i mt1" placeholder="Ex: TITA2027" autocapitalize="characters" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
-      </label>
+      <div class="subbox t-xs t-dim">Sessão iniciada como <b class="t-acc">${esc(FBA.email)}</b>. ${hideCodeInp ? 'Convite da Liga detetado automaticamente — toca abaixo para entrar!' : 'Usa o link de convite do João ou introduz o código da Liga abaixo.'}</div>
+      ${hideCodeInp
+        ? `<div class="subbox row-between t-xs" style="border-color:var(--border-hi)">
+            <span class="t-acc fw-b">🎟️ Convite da Liga pronto!</span>
+            <button type="button" class="g btn-xs" style="padding:2px 8px" onclick="_fbaShowManualCode=true;renderFbAuthModalBody()">Alterar</button>
+          </div>`
+        : `<label class="t-xs t-dim">🔑 Código da Liga (ou entra pelo link de convite)
+            <input id="fbaCode" class="i mt1" placeholder="Pede o link de convite ao João" value="${esc(autoCode)}" autocapitalize="characters" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
+          </label>`}
       <div class="row mt2">
         <button type="button" class="g btn-sm" onclick="fbAuthSignOut();document.getElementById('fbAuthModal')?.remove()">Sair</button>
-        <button type="button" id="fbaSubmitBtn" class="b btn-sm f1" onclick="submitFbAuthModal()">🔓 Validar Código</button>
+        <button type="button" id="fbaSubmitBtn" class="b btn-sm f1" onclick="submitFbAuthModal()">🔓 ${hideCodeInp ? 'Entrar na Liga' : 'Validar Convite'}</button>
       </div>`;
     return;
   }
@@ -362,9 +422,16 @@ function renderFbAuthModalBody() {
     <label class="t-xs t-dim">🔒 Palavra-passe
       <input id="fbaPass" class="i mt1" type="password" autocomplete="${_fbaMode === 'signup' ? 'new-password' : 'current-password'}" placeholder="${_fbaMode === 'signup' ? 'Mínimo 6 caracteres' : 'A tua palavra-passe'}" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
     </label>
-    ${(isFr && _fbaMode === 'signup') ? `<label class="t-xs t-dim">🔑 Código Secreto da Liga
-      <input id="fbaCode" class="i mt1" placeholder="Pede o código ao João" autocapitalize="characters" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
-    </label>` : ''}
+    ${(isFr && _fbaMode === 'signup')
+      ? (hideCodeInp
+          ? `<div class="subbox row-between t-xs" style="border-color:var(--border-hi)">
+              <span class="t-acc fw-b">🎟️ Convite da Liga validado pelo link!</span>
+              <button type="button" class="g btn-xs" style="padding:2px 8px" onclick="_fbaShowManualCode=true;renderFbAuthModalBody()">Alterar</button>
+            </div>`
+          : `<label class="t-xs t-dim">🔑 Código da Liga (ou abre pelo link de convite)
+              <input id="fbaCode" class="i mt1" placeholder="Pede o link de convite ao João" value="${esc(autoCode)}" autocapitalize="characters" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
+            </label>`)
+      : ''}
     <button type="button" id="fbaSubmitBtn" class="b btn-full mt1" onclick="submitFbAuthModal()">${_fbaMode === 'signup' ? '🔐 Criar Conta &amp; Proteger Dados' : '🔐 Entrar na Conta Segura'}</button>
     ${_fbaMode === 'login' ? `<button type="button" class="g btn-xs btn-full" onclick="fbAuthSendReset($('#fbaEmail')?.value)">📧 Esqueci-me da palavra-passe</button>` : ''}`;
 }
@@ -373,25 +440,27 @@ async function submitFbAuthModal() {
   const btn = $('#fbaSubmitBtn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ A autenticar...'; }
   try {
+    const inpCode = ($('#fbaCode')?.value || '').trim();
+    const resolvedCode = inpCode || getEffectiveInviteCode();
     if (_fbaMode === 'code') {
-      const code = ($('#fbaCode')?.value || '').trim();
-      const mRes = await fbCheckOrJoinLeague(code);
+      const mRes = await fbCheckOrJoinLeague(resolvedCode);
       if (!mRes.ok) {
+        if (mRes.badCode || mRes.needsCode) _fbaShowManualCode = true;
         toast(mRes.err);
-        if (btn) { btn.disabled = false; btn.textContent = '🔓 Validar Código'; }
+        renderFbAuthModalBody();
         return;
       }
     } else {
       const email = ($('#fbaEmail')?.value || '').trim();
       const pass = $('#fbaPass')?.value || '';
-      const code = ($('#fbaCode')?.value || '').trim();
       if (!email || !email.includes('@')) throw new Error('Indica um email válido.');
       if (pass.length < 6) throw new Error('A palavra-passe precisa de pelo menos 6 caracteres.');
-      if (_fbaMode === 'signup' && P.isFriendsApp && !code) throw new Error('Introduz o Código da Liga (pede ao João).');
+      if (_fbaMode === 'signup' && P.isFriendsApp && !resolvedCode) throw new Error('Abre pelo link de convite do João ou introduz o Código da Liga.');
       await fbAuthRequest(_fbaMode === 'signup' ? 'accounts:signUp' : 'accounts:signInWithPassword', email, pass);
       if (P.isFriendsApp) {
-        const mRes = await fbCheckOrJoinLeague(code);
+        const mRes = await fbCheckOrJoinLeague(resolvedCode);
         if (!mRes.ok) {
+          if (mRes.badCode || mRes.needsCode) _fbaShowManualCode = true;
           toast(mRes.err);
           renderFbAuthModalBody();
           return;
@@ -465,16 +534,16 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.3.1';
+const APP_VER = 'v11.3.2';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Segurança Nível 2 · Conta Protegida Firebase (v11.3.1)',
+  title: 'Link Mágico de Convite & Conta Protegida (v11.3.2)',
   items: [
-    '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor — só tu acedes aos teus backups e só membros com o Código da Liga entram.',
-    '🛡️ Isolamento de Dados: a sala de casal e os backups privados ficam protegidos por UID no servidor do Firebase.',
-    '🔄 Recuperação Simples noutro Telemóvel: basta entrar com o teu Email e Palavra-passe para restaurar todos os teus treinos e perfil automaticamente.',
-    { scope: 'owner', text: '🔒 Radar Admin atualizado: vê agora quem já ligou a Conta Segura (🔒 vs 🔓) antes de trancares as Regras no Firebase, e remove/bloqueia também por UID.' }
+    '🎟️ Link Mágico de Convite: quem entra pelo link enviado no WhatsApp já tem o acesso à Liga validado automaticamente — sem precisar de escrever nenhum código.',
+    '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor e backups privados isolados por jogador.',
+    '🔄 Recuperação Simples noutro Telemóvel: basta entrar com Email e Palavra-passe para restaurar todos os teus treinos e perfil.',
+    { scope: 'owner', text: '🛡️ Admin: gestão do Link Mágico de Convite (copiar/partilhar em 1 toque) e Radar com estado 🔒/🔓 de cada atleta.' }
   ]
 };
 
@@ -12040,7 +12109,7 @@ async function leaguePoll(force) {
 
     // Leitura cirúrgica em paralelo (NUNCA baixa /backups/ de nenhum amigo!)
     const curWk = wkn(dnum(td()));
-    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw, bcRaw] = await Promise.all([
+    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw, bcRaw, invRaw] = await Promise.all([
       fbJson(`${base}/players.json`),
       fbJson(`${base}/events.json`),
       fbJson(`${base}/meta/rev.json`),
@@ -12049,9 +12118,13 @@ async function leaguePoll(force) {
       fbJson(`${base}/meta/removed.json`),
       fbJson(`${base}/megaboss.json`),
       fbJson(`${base}/meta/duels/${curWk}.json`),
-      fbJson(`${base}/meta/broadcast.json`)
+      fbJson(`${base}/meta/broadcast.json`),
+      fbJson(`${base}/meta/inviteCode.json`)
     ]);
-    if (!playersRaw && !eventsRaw && !curHistRaw && !prevHistRaw && !removedRaw && !mbRaw && !duelsRaw && !bcRaw) return;
+    if (!playersRaw && !eventsRaw && !curHistRaw && !prevHistRaw && !removedRaw && !mbRaw && !duelsRaw && !bcRaw && !invRaw) return;
+    if (typeof invRaw === 'string' && invRaw.trim()) {
+      LEAGUE.inviteCode = saveInviteCode(invRaw);
+    }
     _lgLastFullTs = Date.now();
     if (+revRaw) _lgRev = +revRaw;
 
@@ -13374,10 +13447,16 @@ function getFriendsAppUrl() {
   return 'https://joaocarlosrochasoares-bit.github.io/GYM-RPG-Amigos/';
 }
 
+function getMagicInviteUrl(codeOverride) {
+  const base = getFriendsAppUrl().split('?')[0].split('#')[0];
+  const code = String(codeOverride || getEffectiveInviteCode() || '').trim().toUpperCase();
+  return code ? `${base}?c=${encodeURIComponent(code)}` : base;
+}
+
 async function inviteFriendWhatsApp() {
   const me = DUO.me || P.defaultName;
   const s = S();
-  const url = getFriendsAppUrl();
+  const url = getMagicInviteUrl();
   let bossTxt = '';
   try {
     const mb = computeMegaBossState(s);
@@ -13584,7 +13663,7 @@ function vLeague() {
 
 /* ===== ONBOARDING SOLO LEVELING (3 PASSOS) PARA AMIGOS ===== */
 let obState = {
-  step: 1, authTab: 'new', email: '', pass: '', inviteCode: '',
+  step: 1, authTab: 'new', email: '', pass: '', inviteCode: getSavedInviteCode(), showManualCode: false,
   name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
   wkGoal: 3, tpl: 'ppl', planMode: 'tpl', customPlan: null, customLabel: '',
   checking: false, existing: null
@@ -13760,7 +13839,7 @@ async function obNextStep() {
     let cm = pn($('#obCm')?.value ?? obState.cm ?? '');
     const email = ($('#obEmail')?.value ?? obState.email ?? '').trim();
     const pass = $('#obPass')?.value ?? obState.pass ?? '';
-    const invCode = ($('#obInvite')?.value ?? obState.inviteCode ?? '').trim().toUpperCase();
+    const invCode = ($('#obInvite')?.value ?? obState.inviteCode ?? getEffectiveInviteCode() ?? '').trim().toUpperCase();
     if (cm && cm < 3) cm *= 100;
     obState.kg = kg ? String(kg) : '';
     obState.cm = cm ? String(cm) : '';
@@ -13775,7 +13854,9 @@ async function obNextStep() {
       if (pass.length < 6) return toast('🔒 Define uma palavra-passe com pelo menos 6 caracteres.');
     }
     if (!_adminPreviewOb && !FBA.memberOk && !invCode) {
-      return toast('🔑 Introduz o Código da Liga (pede ao João no WhatsApp).');
+      obState.showManualCode = true;
+      R();
+      return toast('🔑 Abre pelo link mágico de convite do João ou escreve o Código da Liga.');
     }
     _genCfg.days = obState.wkGoal || 3;
     obState.step = 3;
@@ -13829,9 +13910,10 @@ async function obSubmit(forceRecover) {
         obState.checking = true; R();
         await fbAuthRequest('accounts:signUp', obState.email, obState.pass);
       }
-      const mRes = await fbCheckOrJoinLeague(obState.inviteCode);
+      const mRes = await fbCheckOrJoinLeague(obState.inviteCode || getEffectiveInviteCode());
       obState.checking = false;
       if (!mRes.ok) {
+        if (mRes.badCode || mRes.needsCode) obState.showManualCode = true;
         obState.step = 2; R();
         return toast(mRes.err);
       }
@@ -14038,9 +14120,19 @@ function vOnboarding() {
       <label class="t-xs t-dim">🔒 Palavra-passe (mín. 6 caracteres)
         <input id="obPass" class="i mt1" type="password" autocomplete="new-password" placeholder="Define uma palavra-passe" value="${esc(obState.pass)}" oninput="obState.pass=this.value">
       </label>` : `<div class="subbox t-xs t-acc">🔒 Conta autenticada: <b>${esc(FBA.email)}</b></div>`}
-      ${!FBA.memberOk ? `<label class="t-xs t-dim">🔑 Código Secreto da Liga (pede ao João)
-        <input id="obInvite" class="i mt1" placeholder="Ex: TITA2027" autocapitalize="characters" value="${esc(obState.inviteCode)}" oninput="obState.inviteCode=this.value.toUpperCase()">
-      </label>` : ''}
+      ${!FBA.memberOk ? (() => {
+        const effC = (obState.inviteCode || getEffectiveInviteCode() || '').trim().toUpperCase();
+        if (effC && !obState.showManualCode) {
+          obState.inviteCode = effC;
+          return `<div class="subbox row-between t-xs" style="border-color:var(--border-hi)">
+            <span class="t-acc fw-b">🎟️ Convite da Liga detetado automaticamente!</span>
+            <button type="button" class="g btn-xs" style="padding:2px 8px" onclick="obState.showManualCode=true;R()">Alterar</button>
+          </div>`;
+        }
+        return `<label class="t-xs t-dim">🔑 Código da Liga (automático pelo link de convite)
+          <input id="obInvite" class="i mt1" placeholder="Pede o link de convite ao João" autocapitalize="characters" value="${esc(obState.inviteCode)}" oninput="obState.inviteCode=this.value.toUpperCase()">
+        </label>`;
+      })() : ''}
 
       <div class="col-sm">
         <span class="t-xs t-dim">🎯 Quantos treinos queres fazer por semana?</span>
@@ -15968,6 +16060,42 @@ async function adminCancelDuel(duelId) {
   }
 }
 
+
+async function adminSaveInviteCode() {
+  if (!isAdminOwner()) return;
+  const code = ($('#admInvCode')?.value || '').trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,32}$/.test(code)) return toast('Usa 3 a 32 letras/números sem espaços (ex: TITA2027).');
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return toast('Firebase não configurado.');
+  try {
+    const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+    const r = await fetch(`${base}/meta/inviteCode.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(code)
+    });
+    if (!r || !r.ok) throw new Error('HTTP ' + (r ? r.status : 'erro'));
+    await bumpRoomRev(base);
+    LEAGUE.inviteCode = saveInviteCode(code);
+    saveLeagueCache();
+    toast(`🎟️ Código "${code}" guardado! O botão 📲 Convidar já gera o link mágico.`);
+    R();
+  } catch (e) {
+    toast('⚠️ Erro ao guardar código: ' + ((e && e.message) || 'verifica a ligação'));
+  }
+}
+
+async function adminCopyMagicLink() {
+  const code = ($('#admInvCode')?.value || '').trim().toUpperCase() || getEffectiveInviteCode();
+  if (!code) return toast('Define e guarda primeiro o Código da Liga (ex: TITA2027).');
+  const link = getMagicInviteUrl(code);
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('📋 Link mágico copiado! Envia no WhatsApp aos teus amigos.');
+  } catch (e) {
+    prompt('Copia o link mágico de convite:', link);
+  }
+}
+
 function vAdminLeagueMgr() {
   if (!isAdminOwner()) return '';
   const allPlayers = getAdminAllPlayers();
@@ -16027,6 +16155,28 @@ function vAdminLeagueMgr() {
             </div>`).join('')}
           </div>
         </details>` : ''}
+      </div>
+    </details>
+
+    <details class="guide-item">
+      <summary class="guide-sum">
+        <span class="fw-b">🎟️ Link Mágico de Convite ${getEffectiveInviteCode() ? '<span class="t-acc">· ATIVO</span>' : '<span class="t-gold">· POR CONFIGURAR</span>'}</span>
+        <span class="feed-arrow">▾</span>
+      </summary>
+      <div class="col-sm mt2">
+        <div class="t-xxs t-dim">Define aqui o mesmo código que puseste nas Regras do Firebase (ex.: <b>TITA2027</b>). Assim o botão <b>📲 Convidar</b> passa a enviar automaticamente o link mágico e os amigos não escrevem código nenhum.</div>
+        <div class="row">
+          <input id="admInvCode" class="i i-sm f1" placeholder="Ex: TITA2027" autocapitalize="characters" value="${esc(getEffectiveInviteCode())}" oninput="this.value=this.value.toUpperCase()">
+          <button type="button" class="b btn-xs shrink0" onclick="adminSaveInviteCode()">💾 Guardar</button>
+        </div>
+        ${getEffectiveInviteCode() ? `<div class="subbox t-xxs" style="word-break:break-all;border-color:var(--border-hi)">
+          <div class="t-dim mb1">Link mágico pronto a enviar:</div>
+          <code class="t-acc">${esc(getMagicInviteUrl())}</code>
+        </div>
+        <div class="g2 mt1">
+          <button type="button" class="g btn-xs" onclick="adminCopyMagicLink()">📋 Copiar Link</button>
+          <button type="button" class="b btn-xs" onclick="inviteFriendWhatsApp()">📲 Enviar WhatsApp</button>
+        </div>` : ''}
       </div>
     </details>
 
