@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.0 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
+   GYM RPG v11.1 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
    Fundo Obsidiana neutro · 5 Paletas controladas por [data-palette]
    ========================================================================== */
 
@@ -4393,4 +4393,98 @@ details.c summary::-webkit-details-marker { display: none; }
   border-radius: 8px;
   background: rgba(var(--accent-rgb), 0.06);
   border: 1px dashed var(--border-hi);
+}
+/* ===== v11.1: ONBOARDING SISTEMA, MISSÕES DE DESPERTAR & ANTES VS. AGORA ===== */
+.ob-steps-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ob-step-dot {
+  width: 24px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.2s ease, width 0.2s ease;
+}
+
+.ob-step-dot.done {
+  background: rgba(var(--accent-rgb), 0.55);
+}
+
+.ob-step-dot.on {
+  width: 44px;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.7);
+}
+
+.ob-av-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-hi);
+}
+
+.ob-av-preview img {
+  width: 58px;
+  height: 82px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: center top;
+  background: var(--hero-bg);
+  border: 1.5px solid var(--accent);
+  flex-shrink: 0;
+}
+
+.awake-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.awake-step.ready {
+  border-color: rgba(255, 209, 102, 0.62);
+  background: rgba(255, 209, 102, 0.08);
+  box-shadow: 0 0 14px rgba(255, 209, 102, 0.14);
+}
+
+.awake-step.claimed {
+  border-color: rgba(var(--accent-rgb), 0.34);
+  opacity: 0.74;
+}
+
+.ba-pill {
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.ba-pill.up {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.42);
+}
+
+.ba-pill.down {
+  color: #fda4af;
+  background: rgba(255, 77, 109, 0.14);
+  border: 1px solid rgba(255, 77, 109, 0.38);
+}
+
+.ba-pill.eq {
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
 }

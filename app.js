@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.0 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.1 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -116,15 +116,17 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.0';
+const APP_VER = 'v11.1';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Motor de Planos do Sistema & Ginásio Rápido (v11.0)',
+  title: 'Despertar na Liga, Clonar Planos & Antes vs. Agora (v11.1)',
   items: [
-    '✨ Gerador de Planos Personalizados: responde a 5 perguntas rápidas (objetivo, casa/ginásio, dias/semana, nível e preferências) e o Sistema monta um plano completo com botão 🔄 Trocar para escolher equivalentes.',
-    '📋 Colar Plano em Texto: cola um treino do WhatsApp, Notas ou PT (ex: Supino 4x10) e a app importa dias, exercícios e séries automaticamente.',
-    '⚡ Ginásio Rápido: sugestões automáticas ao escrever, cargas da última sessão como referência por série, botão 📋 Copiar última sessão (1 toque), 🔄 Trocar exercício só hoje e reordenar exercícios (↑/↓).'
+    '⚡ Novo Onboarding do Sistema (3 passos): entrada temática Solo Leveling com pré-visualização do Avatar, escolha de paleta de cor, meta semanal e Gerador de Planos logo no arranque.',
+    '🌟 Missões de Despertar: cadeia inicial de 3 missões (+800 XP e título « Desperto ») para dar embalo rápido a novos jogadores.',
+    '🎯 Meta Semanal Personalizável (2 a 6 treinos/semana): ajusta as missões semanais ao teu ritmo real em ⚙️ Dados.',
+    '📋 Clonar Plano de Amigo & 📲 Convidar via WhatsApp: espreita e copia o plano de qualquer amigo na Liga com 1 toque, e convida amigos para ajudar no Mega-Boss.',
+    '📊 Cartão Antes vs. Agora (30 dias): compara automaticamente os últimos 30 dias contra os 30 anteriores em Progresso → Resumo, pronto a partilhar.'
   ]
 };
 
@@ -152,6 +154,32 @@ function getPlanSetCount(d, baseName, effName) {
 function getPlanEx(d) {
   return (getPlanMap()[d] || []);
 }
+function getWeeklyGoal() {
+  const g = Math.round(+(D && D.p && D.p.wkGoal) || 0);
+  if (g >= 2 && g <= 6) return g;
+  return 3;
+}
+function setWeeklyGoal(n) {
+  const g = Math.min(6, Math.max(2, Math.round(+n || 3)));
+  D.p = D.p || {};
+  D.p.wkGoal = g;
+  save();
+  R();
+  toast(`🎯 Meta semanal definida: ${g} treinos por semana!`);
+}
+function vWeeklyGoalCfg() {
+  const cur = getWeeklyGoal();
+  return `<div class="c col-sm">
+    <div class="row-between">
+      <b class="t-acc">🎯 Meta Semanal de Treinos</b>
+      <span class="chip chip-ok">${cur}× / semana</span>
+    </div>
+    <div class="t-xs t-dim">Ajusta quantos treinos por semana fecham a tua missão semanal (+150 XP) ao teu ritmo real.</div>
+    <div class="g5 mt1">
+      ${[2, 3, 4, 5, 6].map(n => `<button type="button" class="${cur === n ? 'b' : 'g'} btn-xs btn-sq" onclick="setWeeklyGoal(${n})">${n}d</button>`).join('')}
+    </div>
+  </div>`;
+}
 const dn = v => {
   const days = getDays();
   const q = nz(String(v || '')).replace(/\s/g, '');
@@ -164,7 +192,7 @@ const fase = lv => RK2.indexOf(stg(lv)) + 1;
 let IM = {};
 try { IM = JSON.parse(localStorage.getItem(P.imgKey) || '{}'); } catch (e) {}
 
-let D = { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 } };
+let D = { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 }, awake: {} };
 try { D = Object.assign(D, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(D.races)) D.races = [];
 if (!Array.isArray(D.racesDel)) D.racesDel = [];
@@ -176,6 +204,7 @@ if (!D.duelClaims || typeof D.duelClaims !== 'object') D.duelClaims = {};
 if (!D.duelRec || typeof D.duelRec !== 'object') D.duelRec = { w: 0, l: 0, t: 0 };
 if (!D.exTypes || typeof D.exTypes !== 'object') D.exTypes = {};
 if (!D.exNotes || typeof D.exNotes !== 'object') D.exNotes = {};
+if (!D.awake || typeof D.awake !== 'object') D.awake = {};
 D.ss.forEach(s => { if (LG[s.day]) s.day = LG[s.day]; });
 if (!D.p || !D.p.kg) D.p = Object.assign({}, P.defaultProfile);
 delete D.p.refKg; delete D.p.peakLc;
@@ -1044,9 +1073,10 @@ function S() {
       if (sessionDmg > maxSingleDmg) maxSingleDmg = sessionDmg;
       if (rec > 0) { const q = Math.min(rec, g * 0.5); xp += q; rec -= q; }
       const qk = wkn(n), Q = QW[qk] = QW[qk] || { f: new Set(), p: 0, d: 0 };
-      if (P.customPlans) {
+      const useFlexMiss = P.customPlans || !!(D && D.plans) || !!(D && D.p && +D.p.wkGoal >= 2);
+      if (useFlexMiss) {
         Q.f.add(s.d + '|' + s.day);
-        if (Q.f.size >= 4 || getSessionRunKm(s) > 0 || s.ex.some(e => car(e.n))) Q.d = 1;
+        if (Q.f.size >= Math.max(getWeeklyGoal() + 1, 4) || getSessionRunKm(s) > 0 || s.ex.some(e => car(e.n))) Q.d = 1;
       } else {
         if ((P.missionForceDays || []).includes(s.day)) Q.f.add(s.day);
         if ((P.missionBonusDays || []).includes(s.day)) Q.d = 1;
@@ -1087,11 +1117,12 @@ function S() {
   const curMoKm = Math.round((kmByMonth[curYM] || 0) * 10) / 10;
 
   // Missões Semanais
+  const wkGoal = getWeeklyGoal();
   let qx = 0, perfectWk = false;
   Object.values(QW).forEach(q => {
-    const doneAll = (q.f.size >= 3 && q.p && q.d);
+    const doneAll = (q.f.size >= wkGoal && q.p && q.d);
     if (doneAll) perfectWk = true;
-    qx += (q.f.size >= 3 ? 150 : 0) + (q.p ? 150 : 0) + (q.d ? 100 : 0);
+    qx += (q.f.size >= wkGoal ? 150 : 0) + (q.p ? 150 : 0) + (q.d ? 100 : 0);
   });
   xp += qx;
 
@@ -2300,17 +2331,25 @@ function vStk(s) {
   </div>`;
 }
 
-function vMiss(s) {
+function getWeeklyMissionItems(s) {
   const q = s.qw || { f: new Set(), p: 0, d: 0 };
-  const M = [
-    [P.missionLabels[0], q.f.size >= 3, q.f.size + '/3', 150],
-    [P.missionLabels[1], !!q.p, (q.p ? 1 : 0) + '/1', 150],
-    [P.missionLabels[2], !!q.d, (q.d ? 1 : 0) + '/1', 100]
+  const wkGoal = getWeeklyGoal();
+  const customLbl = (P.customPlans || (D && D.plans) || (D && D.p && +D.p.wkGoal >= 2))
+    ? `Treinar ${wkGoal}× esta semana`
+    : P.missionLabels[0];
+  return [
+    [customLbl, q.f.size >= wkGoal, `${q.f.size}/${wkGoal}`, 150],
+    [P.missionLabels[1], !!q.p, `${q.p ? 1 : 0}/1`, 150],
+    [P.missionLabels[2], !!q.d, `${q.d ? 1 : 0}/1`, 100]
   ];
+}
+
+function vMiss(s) {
+  const M = getWeeklyMissionItems(s);
   return `<div class="c col-sm">
     <div class="t-xs t-dim">⚡ Nível <b>100% por XP de todos os treinos</b> · Dedicação <b class="t-acc">${fx(s.xpd)} XP</b>${bossMult() > 1 ? ' (×1,35)' : ''} · Força <b class="t-soft">${Math.round(s.fs * 100)}%</b></div>
     <b class="t-acc mt2">🎯 Missões da semana</b>
-    ${M.map(([n, ok, p, x]) => `<div class="row-between t-sm mt1 ${ok ? 't-soft' : ''}"><span>${ok ? '✅' : '⬜'} ${n}</span><span class="t-xs t-dim num">${p} · +${x} XP</span></div>`).join('')}
+    ${M.map(([n, ok, p, x]) => `<div class="row-between t-sm mt1 ${ok ? 't-soft' : ''}"><span>${ok ? '✅' : '⬜'} ${esc(n)}</span><span class="t-xs t-dim num">${p} · +${x} XP</span></div>`).join('')}
   </div>`;
 }
 
@@ -2324,12 +2363,7 @@ function getAge() {
 }
 
 function vHeroMissionsCompact(s) {
-  const q = s.qw || { f: new Set(), p: 0, d: 0 };
-  const items = [
-    [P.missionLabels[0], q.f.size >= 3, q.f.size + '/3', 150],
-    [P.missionLabels[1], !!q.p, (q.p ? 1 : 0) + '/1', 150],
-    [P.missionLabels[2], !!q.d, (q.d ? 1 : 0) + '/1', 100]
-  ];
+  const items = getWeeklyMissionItems(s);
   const doneCnt = items.filter(x => x[1]).length;
   return `<div class="c col-sm">
     <div class="row-between">
@@ -2340,6 +2374,104 @@ function vHeroMissionsCompact(s) {
       <span class="trunc">${ok ? '✅' : '⬜'} ${esc(n)}</span>
       <span class="t-xxs ${ok ? 't-acc fw-b' : 't-dim'} num shrink0">${p} · +${x} XP</span>
     </div>`).join('')}
+  </div>`;
+}
+
+/* ===== v11.1: MISSÕES DE DESPERTAR (CADEIA INICIAL PARA NOVOS JOGADORES) ===== */
+const AWAKE_STEPS = [
+  { id: 'plan',  ico: '📋', xp: 150, title: 'Configurar o teu plano de treino', sub: 'Cria um plano à medida ou cola o teu' },
+  { id: 'first', ico: '⚔️', xp: 250, title: 'Concluir o 1.º treino', sub: 'Regista a tua primeira sessão no jogo' },
+  { id: 'week',  ico: '🔥', xp: 400, title: 'Completar a 1.ª meta semanal', sub: 'Fecha a tua meta de treinos + título « Desperto »' }
+];
+
+function getAwakeProgress(s) {
+  const aw = (D && D.awake) || {};
+  const hasPlan = getDays().some(d => (getPlanEx(d) || []).length > 0);
+  const goal = getWeeklyGoal();
+  const curWkCnt = s && s.qw ? s.qw.f.size : 0;
+  const ready = {
+    plan: hasPlan,
+    first: (s && s.n >= 1),
+    week: (curWkCnt >= goal) || (s && s.n >= goal)
+  };
+  const claimedCount = AWAKE_STEPS.filter(st => !!aw[st.id]).length;
+  return { aw, ready, claimedCount, goal, curWkCnt };
+}
+
+function claimAwakeStep(stepId) {
+  const st = AWAKE_STEPS.find(x => x.id === stepId);
+  if (!st) return;
+  const s0 = S();
+  const prog = getAwakeProgress(s0);
+  if (prog.aw[stepId]) return;
+  if (!prog.ready[stepId]) {
+    if (stepId === 'plan') { V = 't'; subT = 'log'; R(); openPlanGenerator(); }
+    else { V = 't'; subT = 'log'; R(); scrollTo(0, 0); }
+    return;
+  }
+  D.awake = D.awake || {};
+  D.awake[stepId] = td();
+  D.px = (+D.px || 0) + st.xp;
+  D.pxTs = Date.now();
+  if (stepId === 'week') {
+    D.awake.titleUnlocked = true;
+    if (!D.p.title) D.p.title = 'Desperto';
+  }
+  if (AWAKE_STEPS.every(x => !!D.awake[x.id])) D.awake.done = td();
+  invS();
+  const s1 = S();
+  syncPeakLc(s1);
+  D.lv = s1.lv;
+  save();
+  flushCloudNow();
+  duoPushWorkout(null, null, s1);
+  playVictoryFanfare(true);
+  if (typeof bgBurst === 'function') bgBurst(26, '#ffd166');
+  toast(stepId === 'week'
+    ? `⚡ Missão concluída! +${st.xp} XP & Título « Desperto » desbloqueado!`
+    : `⚡ Missão de Despertar concluída! +${st.xp} XP!`);
+  R();
+}
+
+function dismissAwakeCard() {
+  D.awake = D.awake || {};
+  D.awake.dismissed = td();
+  save();
+  R();
+}
+
+function vAwakeQuestsCard(s) {
+  const aw = (D && D.awake) || {};
+  if (aw.dismissed || aw.done) return '';
+  if (s.n >= 15 && !aw.plan && !aw.first && !aw.week) return '';
+  const { ready, claimedCount, goal, curWkCnt } = getAwakeProgress(s);
+  return `<div class="c c-hi hud-frame col-sm awake-card">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-gold fw-b">[ ! ] MISSÃO DO SISTEMA</div>
+        <b class="t-acc hud-font">⚡ Missões de Despertar (${claimedCount}/3)</b>
+      </div>
+      <button type="button" class="g btn-xs btn-sq" onclick="dismissAwakeCard()" title="Esconder">✕</button>
+    </div>
+    <div class="t-xxs t-dim">Completa os 3 passos iniciais para ganhar <b>+800 XP bónus</b> e o título <b>« Desperto »</b>.</div>
+    <div class="col-sm mt1">
+      ${AWAKE_STEPS.map(st => {
+        const claimed = !!aw[st.id];
+        const isReady = !!ready[st.id];
+        const subTxt = st.id === 'week' && !claimed ? `${Math.min(Math.max(curWkCnt, s.n), goal)}/${goal} treinos · +${st.xp} XP` : st.sub;
+        return `<div class="awake-step ${claimed ? 'claimed' : isReady ? 'ready' : ''}">
+          <div class="f1" style="min-width:0">
+            <div class="t-xs fw-b trunc">${claimed ? '✅' : st.ico} ${esc(st.title)}</div>
+            <div class="t-xxs t-dim trunc">${esc(subTxt)}</div>
+          </div>
+          ${claimed
+            ? `<span class="t-xxs t-acc fw-b shrink0">Concluída</span>`
+            : isReady
+              ? `<button type="button" class="b btn-xs shrink0" onclick="claimAwakeStep('${st.id}')">🎁 +${st.xp} XP</button>`
+              : `<button type="button" class="g btn-xs shrink0" onclick="claimAwakeStep('${st.id}')">Ir →</button>`}
+        </div>`;
+      }).join('')}
+    </div>
   </div>`;
 }
 
@@ -2776,11 +2908,94 @@ function buildHeroSnapshot(sObj) {
     duelRec: { w: +dr.w || 0, l: +dr.l || 0, t: +dr.t || 0 },
     heroLifts: cards.map(c => ({ n: c.name, rm: Math.round((+c.rm || 0) * 10) / 10 })),
     runSnap: getRunStatsSnapshot(),
-    muscSnap
+    muscSnap,
+    planSnap: (() => {
+      const pDays = getDays().slice(0, 7);
+      const pMap = getPlanMap();
+      const pSets = (D && D.plans && D.plans.sets) || {};
+      const map = {}, sets = {};
+      pDays.forEach(d => {
+        const list = (pMap[d] || []).slice(0, 12);
+        map[d] = list;
+        if (pSets[d]) sets[d] = pSets[d];
+      });
+      return { days: pDays, map, sets };
+    })()
   };
 }
 
-let _visitFace = 'video', _visitTab = 'profile';
+let _visitFace = 'video', _visitTab = 'profile', _visitPlanSnap = null;
+
+function openCloneFriendPlanModal() {
+  if (!_visitPlanSnap || !_visitPlanSnap.snap || !Array.isArray(_visitPlanSnap.snap.days) || !_visitPlanSnap.snap.days.length) {
+    return toast('Este amigo ainda não partilhou o seu plano.');
+  }
+  const { ownerName, snap } = _visitPlanSnap;
+  const old = $('#clonePlanModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'clonePlanModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:440px;max-height:88vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">📋 Plano de Treino Partilhado</div>
+        <div class="t-lg fw-b hud-font">Plano de ${esc(ownerName)}</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('clonePlanModal').remove()">✕</button>
+    </div>
+    <p class="t-xs t-dim">Espreita os dias e exercícios de <b>${esc(ownerName)}</b>. Podes clonar com 1 toque (o teu histórico de treinos nunca se perde).</p>
+    <div class="col-sm">
+      ${snap.days.map(dName => {
+        const list = (snap.map && snap.map[dName]) || [];
+        const sMap = (snap.sets && snap.sets[dName]) || {};
+        return `<div class="pm-day-card">
+          <div class="row-between">
+            <b class="t-acc">${esc(dName)}</b>
+            <span class="t-xxs t-dim">${list.length} exercícios</span>
+          </div>
+          ${list.length ? list.map(ex => {
+            const cnt = +sMap[ex] > 0 ? +sMap[ex] : (car(ex) ? 1 : 3);
+            return `<div class="row-between t-xs" style="padding:2px 0">
+              <span class="trunc">• <b>${esc(ex)}</b></span>
+              <span class="t-xxs t-dim shrink0">${cnt} séries</span>
+            </div>`;
+          }).join('') : `<div class="t-xxs t-mut">Dia livre</div>`}
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="g2 mt2">
+      <button type="button" class="g btn-sm" onclick="cloneFriendPlan('append')">➕ Juntar aos meus</button>
+      <button type="button" class="b btn-sm" onclick="cloneFriendPlan('replace')">✅ Clonar &amp; Usar</button>
+    </div>
+  </div>`;
+  document.body.append(o);
+}
+
+function cloneFriendPlan(mode) {
+  if (!_visitPlanSnap || !_visitPlanSnap.snap) return;
+  const { ownerName, snap } = _visitPlanSnap;
+  if (mode === 'replace' && !confirm(`Substituir o teu plano atual pelo plano de ${ownerName}? (O teu histórico de treinos mantém-se intacto!)`)) return;
+  const planDays = (snap.days || []).map(dName => {
+    const list = (snap.map && snap.map[dName]) || [];
+    const sMap = (snap.sets && snap.sets[dName]) || {};
+    return {
+      name: dName,
+      exs: list.map(ex => ({
+        n: ex,
+        sets: +sMap[ex] > 0 ? +sMap[ex] : (car(ex) ? 1 : 3),
+        t: inferExTypeFromName(ex)
+      }))
+    };
+  }).filter(d => d.exs.length > 0);
+  if (!planDays.length) return toast('O plano não tem exercícios para clonar.');
+  applyStructuredPlan(planDays, mode);
+  const cm = $('#clonePlanModal'); if (cm) cm.remove();
+  closeVisitHeroModal();
+  V = 't'; subT = 'log'; R(); scrollTo(0, 0);
+  toast(`📋 Plano de ${ownerName} clonado com sucesso!`);
+}
 
 function setVisitTab(tab) {
   _visitTab = tab === 'h2h' ? 'h2h' : 'profile';
@@ -2993,6 +3208,7 @@ function openVisitHeroModal(source, key) {
     if (lgMatch && lgMatch.heroLifts && (!pData.heroLifts || !pData.heroLifts.length)) pData.heroLifts = lgMatch.heroLifts;
     if (lgMatch && lgMatch.runSnap && !pData.runSnap) pData.runSnap = lgMatch.runSnap;
     if (lgMatch && lgMatch.muscSnap && !pData.muscSnap) pData.muscSnap = lgMatch.muscSnap;
+    if (lgMatch && lgMatch.planSnap && !pData.planSnap) pData.planSnap = lgMatch.planSnap;
     if (lgMatch && lgMatch.slug && !pData.slug) pData.slug = lgMatch.slug;
     if (!pData.name) pData.name = key || getPeerFallbackName();
   } else {
@@ -3004,6 +3220,7 @@ function openVisitHeroModal(source, key) {
       if (!pData.heroLifts && DUO.peer.heroLifts) pData.heroLifts = DUO.peer.heroLifts;
       if (!pData.runSnap && DUO.peer.runSnap) pData.runSnap = DUO.peer.runSnap;
       if (!pData.muscSnap && DUO.peer.muscSnap) pData.muscSnap = DUO.peer.muscSnap;
+      if (!pData.planSnap && DUO.peer.planSnap) pData.planSnap = DUO.peer.planSnap;
     }
   }
 
@@ -3035,6 +3252,9 @@ function openVisitHeroModal(source, key) {
 
   closeVisitHeroModal();
   _visitTab = 'profile';
+  _visitPlanSnap = (!isMe && pData.planSnap && Array.isArray(pData.planSnap.days) && pData.planSnap.days.length)
+    ? { ownerName: pData.name, snap: pData.planSnap }
+    : null;
   const o = document.createElement('div');
   o.id = 'visitHeroModal';
   o.className = 'modal-bg';
@@ -3213,6 +3433,7 @@ function openVisitHeroModal(source, key) {
 
     ${!isMe ? `<div id="visitH2HBody" class="hidden">${renderVisitH2HHTML(pData, avInfo, s)}</div>` : ''}
 
+    ${_visitPlanSnap ? `<button type="button" class="g btn-sm btn-full" onclick="openCloneFriendPlanModal()">📋 Ver / Clonar Plano de ${esc(pData.name)} (${_visitPlanSnap.snap.days.length}d)</button>` : ''}
     ${!isMe && pData.slug ? renderVisitDuelBtnHTML(pData.slug, pData.name) : ''}
     <button class="b btn-sm btn-full" onclick="closeVisitHeroModal()">Fechar</button>
   </div>`;
@@ -3314,6 +3535,7 @@ function vHero() {
     </div>
   </div>
 
+  ${vAwakeQuestsCard(s)}
   ${vStk(s)}
 
   <div class="c hero-rpg-panel col-sm">
@@ -4757,8 +4979,20 @@ function applyStructuredPlan(planDays, mode) {
   R();
 }
 
+let _obPlanHook = false;
+
 function genConfirmPlan() {
   if (!_genPlan || !_genPlan.days || !_genPlan.days.length) return;
+  if (_obPlanHook) {
+    _obPlanHook = false;
+    obState.planMode = 'custom';
+    obState.customPlan = JSON.parse(JSON.stringify(_genPlan.days));
+    obState.customLabel = `✨ ${_genPlan.title} (${_genPlan.summary})`;
+    const modal = $('#genModal'); if (modal) modal.remove();
+    R();
+    toast(`✨ Plano "${_genPlan.title}" pronto para o teu Despertar!`);
+    return;
+  }
   if (D.plans && D.plans.days && D.plans.days.length && !confirm('Aplicar este novo plano? (Todo o teu histórico de treinos já guardados mantém-se intacto!)')) return;
   applyStructuredPlan(_genPlan.days, 'replace');
   const modal = $('#genModal'); if (modal) modal.remove();
@@ -5039,6 +5273,17 @@ function pastePlanPreview() {
 
 function pastePlanApply(mode) {
   if (!_pastePlan || !_pastePlan.length) return toast('Cola primeiro o texto do teu plano.');
+  if (_obPlanHook) {
+    _obPlanHook = false;
+    obState.planMode = 'custom';
+    obState.customPlan = JSON.parse(JSON.stringify(_pastePlan));
+    const tot = _pastePlan.reduce((a, d) => a + d.exs.length, 0);
+    obState.customLabel = `📋 Plano colado (${_pastePlan.length} ${_pastePlan.length === 1 ? 'dia' : 'dias'} · ${tot} exercícios)`;
+    const modal = $('#pasteModal'); if (modal) modal.remove();
+    R();
+    toast('📋 Plano importado e pronto para o teu Despertar!');
+    return;
+  }
   if (mode === 'replace' && !confirm('Substituir o teu plano atual por este? (O teu histórico de treinos não se perde!)')) return;
   applyStructuredPlan(_pastePlan, mode);
   const modal = $('#pasteModal'); if (modal) modal.remove();
@@ -6348,7 +6593,7 @@ function fin(opts) {
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const fmt = (e, z) => { const c = cd(e.n); return c ? c[2](z[0], z[1]) : `${fm(z[0])} kg × ${z[1]}`; };
 const csvT = () => 'data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n');
-const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
+const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, awake: D.awake || {}, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
 
 function dlf(n, t, m) {
   try {
@@ -7226,6 +7471,7 @@ function vC() {
   </div>
   ${vMiss(s)}
   ${vMonthlyChallenges(s)}
+  ${(D.awake && D.awake.titleUnlocked) ? `<div class="c row-between"><div><b class="t-gold t-xs">⚡ Título de Despertar</b><div class="t-xxs t-dim">Desbloqueado nas Missões de Despertar</div></div><button class="${D.p.title === 'Desperto' ? 'b' : 'g'} btn-xs" onclick="equipTitle('Desperto')">${D.p.title === 'Desperto' ? '👑 Equipado' : '🎖️ Equipar « Desperto »'}</button></div>` : ''}
   ${vMegaBossTitlesCard()}
   ${vAlmostThere(s, 3)}` +
     cs.map(c => {
@@ -7500,6 +7746,123 @@ function rvRange() {
   const y = t.getFullYear(), m = t.getMonth(), n = new Date(y, m + 1, 1), p = v => String(v).padStart(2, '0');
   return [dnum(`${y}-${p(m + 1)}-01`), dnum(`${n.getFullYear()}-${p(n.getMonth() + 1)}-01`) - 1];
 }
+function compute30dComparison(s) {
+  const T = dnum(td());
+  const aNow = T - 29, bNow = T;
+  const aPrev = T - 59, bPrev = T - 30;
+  const inWin = (d, lo, hi) => { const n = dnum(d); return isFinite(n) && n >= lo && n <= hi; };
+
+  const gather = (lo, hi) => {
+    const ss = D.ss.filter(x => x && x.d && inWin(x.d, lo, hi));
+    const rcs = (D.races || []).filter(r => r && +r.sec > 0 && r.d && inWin(r.d, lo, hi));
+    const tr = ss.length + rcs.length;
+    const vol = Math.round(ss.reduce((acc, x) => acc + (x.ex || []).reduce((u, e) => u + volE(e, swt(x)), 0), 0));
+    const km = Math.round((ss.reduce((acc, x) => acc + getSessionRunKm(x), 0) + rcs.reduce((acc, r) => acc + (+r.km || 0), 0)) * 10) / 10;
+    const xp = ss.reduce((acc, x) => acc + (((s.sx.get(x) || {}).x) || 0), 0) + rcs.reduce((acc, r) => acc + (((s.racesMeta && s.racesMeta.map.get(r)) || {}).xp || 0), 0);
+    const lifts = {};
+    ss.forEach(x => (x.ex || []).forEach(e => {
+      if (cd(e.n)) return;
+      const z = nz(e.n);
+      const best = Math.max(...(e.s || []).map(([w, r]) => (+w > 0 && +r >= 1 && +r <= 15) ? rm(+w, +r) : 0));
+      if (best > 0 && (!lifts[z] || best > lifts[z].val)) lifts[z] = { name: e.n, val: best };
+    }));
+    return { tr, vol, km, xp, lifts };
+  };
+
+  const now = gather(aNow, bNow);
+  const prev = gather(aPrev, bPrev);
+  const pct = (a, b) => b > 0 ? Math.round(((a - b) / b) * 100) : (a > 0 ? 100 : null);
+
+  let bestLiftGain = null;
+  Object.entries(now.lifts).forEach(([z, cur]) => {
+    const old = prev.lifts[z];
+    if (old && cur.val > old.val + 0.4) {
+      const diff = Math.round((cur.val - old.val) * 10) / 10;
+      const dp = Math.round(((cur.val - old.val) / old.val) * 100);
+      if (!bestLiftGain || dp > bestLiftGain.pct) {
+        bestLiftGain = { name: cur.name, oldVal: Math.round(old.val * 10) / 10, newVal: Math.round(cur.val * 10) / 10, diff, pct: dp };
+      }
+    }
+  });
+
+  return {
+    now, prev,
+    dTr: pct(now.tr, prev.tr),
+    dVol: pct(now.vol, prev.vol),
+    dKm: pct(now.km, prev.km),
+    dXp: pct(now.xp, prev.xp),
+    bestLiftGain
+  };
+}
+
+function shareBeforeAfterCard() {
+  const s = S();
+  const c = compute30dComparison(s);
+  const fmtD = d => d == null ? '—' : (d >= 0 ? `+${d}%` : `${d}%`);
+  const volNowT = Math.round((c.now.vol / 1000) * 10) / 10;
+  const volPrevT = Math.round((c.prev.vol / 1000) * 10) / 10;
+  generateAndShareCard({
+    kicker: 'EVOLUÇÃO · ANTES VS. AGORA (30 DIAS)',
+    dateTxt: 'Últimos 30 dias',
+    name: DUO.me || P.defaultName,
+    lv: s.lv,
+    rank: s.t,
+    title: D.p.title || '',
+    bannerLbl: 'Salto dos últimos 30 dias',
+    bannerTitle: c.bestLiftGain ? `${c.bestLiftGain.name} +${fm(c.bestLiftGain.diff)} kg` : `${c.now.tr} Treinos (30d)`,
+    bannerSub: c.dXp != null ? `${fmtD(c.dXp)} XP face aos 30d anteriores` : `+${fx(c.now.xp)} XP ganhos`,
+    stats: [
+      { lbl: 'Treinos (30d)', val: `${c.prev.tr} → ${c.now.tr}`, sub: `Variação: ${fmtD(c.dTr)}` },
+      { lbl: 'Volume (30d)', val: `${fm(volPrevT)} → ${fm(volNowT)} t`, sub: `Variação: ${fmtD(c.dVol)}`, gold: (c.dVol || 0) > 0 },
+      { lbl: 'Corrida (30d)', val: `${fm(c.prev.km)} → ${fm(c.now.km)} km`, sub: `Variação: ${fmtD(c.dKm)}` },
+      { lbl: 'XP (30d)', val: `+${fx(c.now.xp)}`, sub: `Antes: ${fx(c.prev.xp)} (${fmtD(c.dXp)})`, gold: true }
+    ],
+    shareText: `📈 A minha evolução dos últimos 30 dias no GYM RPG!`
+  });
+}
+
+function vBeforeAfterCard(s) {
+  if (!D.ss.length) return '';
+  const c = compute30dComparison(s);
+  if (!(c.now.tr || c.prev.tr)) return '';
+  const badge = d => {
+    if (d == null) return '<span class="t-xxs t-mut">—</span>';
+    if (d > 0) return `<span class="ba-pill up">▲ +${d}%</span>`;
+    if (d < 0) return `<span class="ba-pill down">▼ ${d}%</span>`;
+    return `<span class="ba-pill eq">= 0%</span>`;
+  };
+  const fmtVol = v => v >= 1000 ? `${fm(v / 1000)} t` : `${fx(v)} kg`;
+  const rows = [
+    { ico: '🏋️', lbl: 'Treinos', oldV: String(c.prev.tr), newV: String(c.now.tr), d: c.dTr },
+    { ico: '🪨', lbl: 'Volume', oldV: fmtVol(c.prev.vol), newV: fmtVol(c.now.vol), d: c.dVol },
+    { ico: '🏃', lbl: 'Corrida', oldV: `${fm(c.prev.km)} km`, newV: `${fm(c.now.km)} km`, d: c.dKm },
+    { ico: '⚡', lbl: 'XP Ganho', oldV: fx(c.prev.xp), newV: fx(c.now.xp), d: c.dXp }
+  ];
+  return `<div class="c c-hi col-sm">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">📊 Comparação Automática</div>
+        <b class="hud-font">Antes vs. Agora (30 dias)</b>
+      </div>
+      <button type="button" class="g btn-xs" onclick="shareBeforeAfterCard()">📸 Partilhar</button>
+    </div>
+    <div class="t-xxs t-dim">Últimos 30 dias comparados com os 30 dias anteriores.</div>
+    <div class="g2 mt1">
+      ${rows.map(r => `<div class="subbox col-sm" style="padding:8px 9px">
+        <div class="row-between">
+          <span class="t-xxs t-dim">${r.ico} ${r.lbl}</span>
+          ${badge(r.d)}
+        </div>
+        <div class="t-sm fw-b hud-font num mt1">${esc(r.oldV)} <span class="t-acc">→</span> <span class="t-acc">${esc(r.newV)}</span></div>
+      </div>`).join('')}
+    </div>
+    ${c.bestLiftGain ? `<div class="subbox row-between t-xs mt1" style="border-color:rgba(var(--accent-rgb),0.4)">
+      <span>🔥 Maior evolução 1RM: <b>${esc(c.bestLiftGain.name)}</b></span>
+      <b class="t-acc num">${fm(c.bestLiftGain.oldVal)} → ${fm(c.bestLiftGain.newVal)} kg (+${c.bestLiftGain.pct}%)</b>
+    </div>` : ''}
+  </div>`;
+}
+
 function vR() {
   const s = S(), [a, b] = rvRange(), len = b - a + 1;
   const inR = (x, lo, hi) => { const n = dnum(x.d); return n >= lo && n <= hi; };
@@ -7555,7 +7918,7 @@ function vR() {
   <div class="c t-xs">
     <b class="t-acc">⚖️ Peso</b>
     <div class="mt1 num">${f2(w0)} → ${f2(w1)} kg <span class="t-xxs ${w1 > w0 ? 't-red' : w1 < w0 ? 't-soft' : 't-mut'}">${w1 === w0 ? 'sem alteração' : (w1 > w0 ? '+' : '−') + fm(Math.abs(Math.round((w1 - w0) * 10) / 10)) + ' kg'}</span></div>
-  </div>` : '<div class="c t-xs t-mut">Sem treinos neste período.</div>');
+  </div>` : '<div class="c t-xs t-mut">Sem treinos neste período.</div>') + vBeforeAfterCard(s);
 }
 
 
@@ -12588,6 +12951,43 @@ function setLeagueSub(tab) {
   }
 }
 
+function getFriendsAppUrl() {
+  if (P.isFriendsApp) return myAppUrl();
+  if (/^https?:$/.test(location.protocol)) return location.origin + '/GYM-RPG-Amigos/';
+  return 'https://joaocarlosrochasoares-bit.github.io/GYM-RPG-Amigos/';
+}
+
+async function inviteFriendWhatsApp() {
+  const me = DUO.me || P.defaultName;
+  const s = S();
+  const url = getFriendsAppUrl();
+  let bossTxt = '';
+  try {
+    const mb = computeMegaBossState(s);
+    if (mb && !mb.isPreSeason && mb.boss) {
+      const bShort = mb.boss.name.split(',')[0];
+      bossTxt = mb.dead
+        ? ` Já abatemos o Mega-Boss ${bShort} este mês!`
+        : ` Precisamos de ajuda para derrotar o Mega-Boss ${bShort} (faltam ${fx(mb.hp)} HP)!`;
+    }
+  } catch (e) {}
+  const msg = `⚔️ Entra na nossa Liga de Amigos no GYM RPG!\nSou ${me} (Nível ${s.lv} · ${s.t}).${bossTxt}\n\nPodes criar um plano personalizado em 20s ou colar o teu treino e evoluir o teu avatar connosco:\n${url}`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'GYM RPG · Liga de Amigos', text: msg, url });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  const waUrl = 'https://wa.me/?text=' + encodeURIComponent(msg);
+  const win = window.open(waUrl, '_blank', 'noopener');
+  if (!win) {
+    try { await navigator.clipboard.writeText(msg); toast('📲 Convite copiado! Cola no WhatsApp.'); }
+    catch (e) { toast('Partilha o link: ' + url); }
+  }
+}
+
 function vLeagueSubTabs() {
   const myS = getMySlug();
   const mbSt = computeMegaBossState(S());
@@ -12627,7 +13027,10 @@ function vLeagueRestHTML() {
     const dmgList = !mbSt.isPreSeason && mbSt.contributors.length ? `<div class="c col-sm">
       <div class="row-between">
         <b class="t-acc t-xs">⚔️ Dano no Mega-Boss (${mbSt.contributors.length} ${mbSt.contributors.length === 1 ? 'atleta' : 'atletas'})</b>
-        <button class="g btn-xs btn-sq" onclick="leaguePush(null,null,S()).then(()=>leaguePoll(true))" title="Atualizar">🔄</button>
+        <div class="row" style="gap:5px">
+          <button type="button" class="b btn-xs" onclick="inviteFriendWhatsApp()">📲 Chamar reforços</button>
+          <button class="g btn-xs btn-sq" onclick="leaguePush(null,null,S()).then(()=>leaguePoll(true))" title="Atualizar">🔄</button>
+        </div>
       </div>
       ${mbSt.contributors.map((c, idx) => `<div class="hist-row">
         <button type="button" class="row" style="gap:6px;background:transparent;border:none;color:inherit;cursor:pointer;padding:0;min-width:0" onclick="openVisitHeroModal('league','${jsEsc(c.slug)}')">
@@ -12686,7 +13089,10 @@ function vLeagueRestHTML() {
         <b class="t-gold">🏆 Liga de Amigos</b>
         <div class="t-xxs t-dim">${pLabel} · ${rows.length} ${rows.length === 1 ? 'atleta' : 'atletas'}</div>
       </div>
-      <button class="g btn-xs btn-sq" onclick="leaguePush(null,null,S()).then(()=>leaguePoll(true))" title="Atualizar Liga">🔄</button>
+      <div class="row" style="gap:5px">
+        <button type="button" class="b btn-xs" onclick="inviteFriendWhatsApp()" title="Convidar amigo pelo WhatsApp">📲 Convidar</button>
+        <button class="g btn-xs btn-sq" onclick="leaguePush(null,null,S()).then(()=>leaguePoll(true))" title="Atualizar Liga">🔄</button>
+      </div>
     </div>
     <div class="g3">
       ${[['wk', 'Esta Semana'], ['prev', 'Sem. Passada'], ['mo', 'Este Mês']].map(([k, l]) => `<button class="day-btn ${lgPeriod === k ? 'b' : 'g'}" onclick="lgPeriod='${k}';R()">${l}</button>`).join('')}
@@ -12759,8 +13165,12 @@ function vLeague() {
   return `<div id="leagueViewWrap" class="col">${vLeagueInner()}</div>`;
 }
 
-/* ===== ONBOARDING ZERO-CONFIG PARA AMIGOS ===== */
-let obState = { name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '', tpl: 'ppl', checking: false, existing: null };
+/* ===== ONBOARDING SOLO LEVELING (3 PASSOS) PARA AMIGOS ===== */
+let obState = {
+  step: 1, name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
+  wkGoal: 3, tpl: 'ppl', planMode: 'tpl', customPlan: null, customLabel: '',
+  checking: false, existing: null
+};
 
 function obPickGender(g) {
   obState.gender = g === 'f' ? 'f' : 'm';
@@ -12769,15 +13179,101 @@ function obPickGender(g) {
   R();
 }
 
-function obPickTpl(k) {
-  obState.tpl = k;
+function obPickPalette(id) {
+  applyPalette(id, true, true);
   R();
 }
 
+function obPickWkGoal(n) {
+  obState.wkGoal = Math.min(6, Math.max(2, +n || 3));
+  _genCfg.days = obState.wkGoal;
+  R();
+}
+
+function obPickTpl(k) {
+  obState.tpl = k;
+  obState.planMode = 'tpl';
+  R();
+}
+
+function obOpenGenerator() {
+  _obPlanHook = true;
+  _genCfg.days = obState.wkGoal || 3;
+  openPlanGenerator();
+}
+
+function obOpenPaste() {
+  _obPlanHook = true;
+  openPastePlanModal();
+}
+
+async function obNextStep() {
+  if (obState.step === 1) {
+    const name = ($('#obName')?.value ?? obState.name ?? '').trim();
+    obState.name = name;
+    if (!name || name.length < 2) return toast('Escreve o teu nome (mínimo 2 letras).');
+    const slug = slugify(name);
+    if (slug === 'joao' || slug === 'midina') {
+      return toast(`O nome "${name}" já está reservado na Liga — acrescenta o apelido (ex.: ${name} S.).`);
+    }
+    if (!obState.existing) {
+      obState.checking = true; R();
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3500);
+        const r = await fetch(`${DEFAULT_FB_URL}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}.json`, { cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(tid);
+        if (r.ok) {
+          const raw = await r.json();
+          if (raw && typeof raw === 'object' && (Array.isArray(raw.ss) || raw.p)) {
+            const decoded = fbDecodeKeys(raw);
+            obState.checking = false;
+            obState.recPin = '';
+            obState.existing = {
+              slug,
+              n: (decoded.ss || []).length,
+              lv: +decoded.lv || 1,
+              pin: (decoded.p && decoded.p.pin) ? String(decoded.p.pin) : '',
+              data: decoded
+            };
+            R();
+            return;
+          }
+        }
+      } catch (e) {}
+      obState.checking = false;
+    }
+    obState.step = 2;
+    R();
+    scrollTo(0, 0);
+    return;
+  }
+
+  if (obState.step === 2) {
+    const kg = pn($('#obKg')?.value ?? obState.kg ?? '');
+    let cm = pn($('#obCm')?.value ?? obState.cm ?? '');
+    const rawPin = String($('#obPin')?.value ?? obState.pin ?? '').replace(/\D/g, '').slice(0, 4);
+    if (cm && cm < 3) cm *= 100;
+    obState.kg = kg ? String(kg) : '';
+    obState.cm = cm ? String(cm) : '';
+    obState.pin = rawPin;
+    if (!(kg >= 30 && kg <= 300) || !(cm >= 100 && cm <= 250)) {
+      return toast('Indica o teu peso (30–300 kg) e altura (100–250 cm).');
+    }
+    if (rawPin.length !== 4) {
+      return toast('🔐 Define um PIN de 4 dígitos (ex.: 1234) para proteger a tua conta.');
+    }
+    _genCfg.days = obState.wkGoal || 3;
+    obState.step = 3;
+    R();
+    scrollTo(0, 0);
+  }
+}
+
 async function obSubmit(forceRecover) {
-  const name = ($('#obName')?.value || obState.name || '').trim();
-  const kg = pn($('#obKg')?.value || obState.kg || '');
-  let cm = pn($('#obCm')?.value || obState.cm || '');
+  const name = ($('#obName')?.value ?? obState.name ?? '').trim();
+  const kg = pn($('#obKg')?.value ?? obState.kg ?? '');
+  let cm = pn($('#obCm')?.value ?? obState.cm ?? '');
   const rawPin = String($('#obPin')?.value ?? obState.pin ?? '').replace(/\D/g, '').slice(0, 4);
   const rawRecPin = String($('#obRecPin')?.value ?? obState.recPin ?? '').replace(/\D/g, '').slice(0, 4);
   if (cm && cm < 3) cm *= 100;
@@ -12789,6 +13285,7 @@ async function obSubmit(forceRecover) {
 
   if (!name || name.length < 2) return toast('Escreve o teu nome (mínimo 2 letras).');
   if (!forceRecover && (!(kg >= 30 && kg <= 300) || !(cm >= 100 && cm <= 250))) {
+    obState.step = 2; R();
     return toast('Indica o teu peso (30–300 kg) e altura (100–250 cm).');
   }
   const slug = slugify(name);
@@ -12803,35 +13300,8 @@ async function obSubmit(forceRecover) {
     }
   }
 
-  if (!forceRecover && !obState.existing) {
-    obState.checking = true; R();
-    try {
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 3500);
-      const r = await fetch(`${DEFAULT_FB_URL}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}.json`, { cache: 'no-store', signal: ctrl.signal });
-      clearTimeout(tid);
-      if (r.ok) {
-        const raw = await r.json();
-        if (raw && typeof raw === 'object' && (Array.isArray(raw.ss) || raw.p)) {
-          const decoded = fbDecodeKeys(raw);
-          obState.checking = false;
-          obState.recPin = '';
-          obState.existing = {
-            slug,
-            n: (decoded.ss || []).length,
-            lv: +decoded.lv || 1,
-            pin: (decoded.p && decoded.p.pin) ? String(decoded.p.pin) : '',
-            data: decoded
-          };
-          R();
-          return;
-        }
-      }
-    } catch (e) {}
-    obState.checking = false;
-  }
-
   if (!forceRecover && rawPin.length !== 4) {
+    obState.step = 2; R();
     return toast('🔐 Define um PIN de 4 dígitos (ex.: 1234) para proteger a tua conta.');
   }
 
@@ -12853,11 +13323,41 @@ async function obSubmit(forceRecover) {
     D.p.gender = prof.gender;
     if (finalPin && !D.p.pin) D.p.pin = finalPin;
   } else {
-    const tpl = PLAN_TEMPLATES[obState.tpl] || PLAN_TEMPLATES.ppl;
-    D.p = Object.assign({}, P.defaultProfile, { kg, cm, gender: prof.gender, pin: finalPin, v81XpOff: 0 });
-    D.plans = { days: tpl.days.slice(), map: JSON.parse(JSON.stringify(tpl.map)) };
+    D.p = Object.assign({}, P.defaultProfile, {
+      kg, cm, gender: prof.gender, pin: finalPin,
+      wkGoal: Math.min(6, Math.max(2, +obState.wkGoal || 3)),
+      v81XpOff: 0
+    });
+    D.awake = {};
     D.wh = [{ d: td(), kg: Math.round(kg * 10) / 10, _ts: Date.now() }];
-    day = D.plans.days[0];
+    if (obState.planMode === 'custom' && Array.isArray(obState.customPlan) && obState.customPlan.length) {
+      D.plans = { days: [], map: {}, sets: {} };
+      D.exTypes = D.exTypes || {};
+      D.exNotes = D.exNotes || {};
+      obState.customPlan.forEach(dObj => {
+        const dName = String(dObj.name || 'Treino').trim() || 'Treino';
+        D.plans.days.push(dName);
+        D.plans.map[dName] = [];
+        D.plans.sets[dName] = {};
+        (dObj.exs || []).forEach(ex => {
+          const en = String(ex.n || '').trim().toUpperCase();
+          if (!en) return;
+          const z = nz(en);
+          if (!D.plans.map[dName].some(x => nz(x) === z)) {
+            D.plans.map[dName].push(en);
+            const sCnt = Math.max(1, Math.min(8, Math.round(+ex.sets || 3)));
+            D.plans.sets[dName][en] = sCnt;
+            D.exTypes[z] = (ex.t && EX_TYPES[ex.t]) ? ex.t : inferExTypeFromName(en);
+            if (ex.reps && !D.exNotes[z]) D.exNotes[z] = `Alvo: ${sCnt}×${ex.reps}`;
+          }
+        });
+      });
+      if (D.plans.days.length) day = D.plans.days[0];
+    } else {
+      const tpl = PLAN_TEMPLATES[obState.tpl] || PLAN_TEMPLATES.ppl;
+      D.plans = { days: tpl.days.slice(), map: JSON.parse(JSON.stringify(tpl.map)), sets: {} };
+      day = D.plans.days[0];
+    }
   }
 
   DUO.url = DEFAULT_FB_URL;
@@ -12873,6 +13373,8 @@ async function obSubmit(forceRecover) {
   localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
   lss(SEEN_VER_KEY, APP_VER);
   obState.existing = null;
+  obState.step = 1;
+  _obPlanHook = false;
   invS();
   save();
   flushCloudNow();
@@ -12881,7 +13383,7 @@ async function obSubmit(forceRecover) {
   initPush();
   V = 'h';
   R();
-  toast(forceRecover ? `✅ Conta « ${name} » recuperada com sucesso!` : `⚔️ Bem-vindo ao GYM RPG, ${name}!`);
+  toast(forceRecover ? `✅ Conta « ${name} » recuperada com sucesso!` : `⚡ Despertar concluído! Bem-vindo, ${name}!`);
   if (!forceRecover && !lsg(SEEN_TOUR_KEY)) {
     setTimeout(() => openTourModal(0), 500);
   }
@@ -12889,17 +13391,26 @@ async function obSubmit(forceRecover) {
 
 function obChangeName() {
   obState.existing = null;
+  obState.step = 1;
   R();
   setTimeout(() => { const el = $('#obName'); if (el) el.focus(); }, 50);
 }
 
 function vOnboarding() {
   const isF = obState.gender === 'f';
+  const avInfo = getRemoteAvatarInfo(isF ? 'f' : 'm', 1);
+  const activePal = getActivePalette();
+  const step = Math.max(1, Math.min(3, +obState.step || 1));
+
   return `<div class="ob-wrap">
     <div class="c c-hi hud-frame ob-hero">
-      <div class="t-xxs upper t-acc fw-b">⚔️ GYM RPG · ${APP_VER}</div>
-      <div class="t-xl fw-b hud-font mt1">Liga de Amigos</div>
-      <p class="t-xs t-dim mt1">Configuração rápida — sem links nem palavras-passe. Só precisas do teu perfil para entrar já na Liga!</p>
+      <div class="t-xxs upper t-acc fw-b">[ ! ] NOTIFICAÇÃO DO SISTEMA · ${APP_VER}</div>
+      <div class="t-xl fw-b hud-font mt1">FOSTE ESCOLHIDO COMO JOGADOR</div>
+      <p class="t-xs t-dim mt1">Prepara o teu Avatar e plano de treino em 3 passos rápidos para entrares na Liga de Amigos.</p>
+      <div class="ob-steps-bar mt2">
+        ${[1, 2, 3].map(n => `<span class="ob-step-dot ${step === n ? 'on' : step > n ? 'done' : ''}"></span>`).join('')}
+      </div>
+      <div class="t-xxs t-mut mt1">Passo ${step} de 3</div>
     </div>
 
     ${obState.existing ? `<div class="c c-warn col">
@@ -12914,29 +13425,50 @@ function vOnboarding() {
       </div>
     </div>` : ''}
 
-    <div class="c col">
-      <label class="t-xs t-dim">1. O teu nome
-        <input id="obName" class="i mt1" placeholder="Ex: Rui, Ana..." value="${esc(obState.name)}" oninput="obState.name=this.value">
+    ${step === 1 ? `<div class="c col">
+      <div class="ob-av-preview">
+        <img src="${avInfo.frente}" alt="Avatar" class="${avInfo.blue ? 'av-blue' : ''}" onerror="this.style.opacity='0.2'">
+        <div class="f1 tl">
+          <div class="t-xxs upper t-acc fw-b">FASE 1 · NÍVEL 1</div>
+          <div class="t-lg fw-b hud-font trunc">${esc(obState.name || 'Novo Jogador')}</div>
+          <div class="t-xxs t-dim">${esc(avInfo.rank)} · Paleta ${esc(activePal.name)}</div>
+        </div>
+      </div>
+
+      <label class="t-xs t-dim">1. O teu nome na Liga
+        <input id="obName" class="i mt1" placeholder="Ex: Rui, Ana..." value="${esc(obState.name)}" oninput="obState.name=this.value" onkeydown="if(event.key==='Enter')obNextStep()">
       </label>
 
       <div class="col-sm">
-        <span class="t-xs t-dim">2. Avatar &amp; Regras</span>
+        <span class="t-xs t-dim">2. Avatar &amp; Equilíbrio</span>
         <div class="ob-gender-grid">
           <button type="button" class="ob-gender-btn ${!isF ? 'on-m' : ''}" onclick="obPickGender('m')">
-            <span style="font-size:26px">♂️</span>
+            <span style="font-size:24px">♂️</span>
             <b class="t-sm">Homem</b>
-            <span class="t-xxs t-dim">Avatar Titã · Verde</span>
+            <span class="t-xxs t-dim">Avatar Titã</span>
           </button>
           <button type="button" class="ob-gender-btn ${isF ? 'on-f' : ''}" onclick="obPickGender('f')">
-            <span style="font-size:26px">♀️</span>
+            <span style="font-size:24px">♀️</span>
             <b class="t-sm">Mulher</b>
-            <span class="t-xxs t-dim">Avatar Valquíria · Azul</span>
+            <span class="t-xxs t-dim">Avatar Valquíria</span>
           </button>
         </div>
       </div>
 
+      <div class="col-sm">
+        <span class="t-xs t-dim">3. Escolhe a cor do teu Sistema</span>
+        <div class="pal-grid">
+          ${APP_PALETTES.map(pal => `<button type="button" class="pal-card ${pal.id === activePal.id ? 'on' : ''}" style="--pal-c:${pal.hex};--pal-rgb:${pal.rgb};padding:7px 8px" onclick="obPickPalette('${pal.id}')">
+            <span class="pal-swatch" style="width:20px;height:20px;background:linear-gradient(135deg,${pal.soft},${pal.hex} 55%,${pal.c2})"></span>
+            <b class="t-xs trunc">${esc(pal.name)}</b>
+          </button>`).join('')}
+        </div>
+      </div>
+
+      <button class="b btn-full mt2" ${obState.checking ? 'disabled' : ''} onclick="obNextStep()">${obState.checking ? '⏳ A verificar perfil...' : 'Seguinte: Perfil &amp; Meta →'}</button>
+    </div>` : step === 2 ? `<div class="c col">
       <div class="g2">
-        <label class="t-xs t-dim">3. Peso (kg)
+        <label class="t-xs t-dim">Peso atual (kg)
           <input id="obKg" class="i mt1" inputmode="decimal" placeholder="${isF ? '62' : '80'}" value="${esc(obState.kg)}" oninput="obState.kg=this.value">
         </label>
         <label class="t-xs t-dim">Altura (cm)
@@ -12944,20 +13476,48 @@ function vOnboarding() {
         </label>
       </div>
 
-      <label class="t-xs t-dim">4. 🔐 PIN de 4 dígitos (protege a tua conta)
+      <label class="t-xs t-dim">🔐 PIN de 4 dígitos (protege e recupera a tua conta)
         <input id="obPin" class="i mt1" type="password" inputmode="numeric" maxlength="4" placeholder="Ex: 1234 (4 números)" value="${esc(obState.pin)}" oninput="obState.pin=this.value.replace(/\D/g,'').slice(0,4);this.value=obState.pin">
       </label>
 
       <div class="col-sm">
-        <span class="t-xs t-dim">5. Plano inicial (podes editar tudo depois)</span>
-        ${Object.entries(PLAN_TEMPLATES).map(([k, t]) => `<button type="button" class="ob-tpl-btn ${obState.tpl === k ? 'on' : ''}" onclick="obPickTpl('${k}')">
+        <span class="t-xs t-dim">🎯 Quantos treinos queres fazer por semana?</span>
+        <div class="g5 mt1">
+          ${[2, 3, 4, 5, 6].map(n => `<button type="button" class="${obState.wkGoal === n ? 'b' : 'g'} btn-xs btn-sq" onclick="obPickWkGoal(${n})">${n}d</button>`).join('')}
+        </div>
+        <div class="t-xxs t-mut">Define a tua missão semanal (+150 XP) — podes mudar quando quiseres.</div>
+      </div>
+
+      <div class="row mt2">
+        <button type="button" class="g btn-sm f1" onclick="obState.step=1;R()">← Voltar</button>
+        <button type="button" class="b btn-sm f1" onclick="obNextStep()">Seguinte: O Teu Plano →</button>
+      </div>
+    </div>` : `<div class="c col">
+      <div class="t-xs t-dim">Como queres montar o teu plano inicial? <span class="t-mut">(podes alterar tudo depois)</span></div>
+
+      <div class="g2">
+        <button type="button" class="${obState.planMode === 'custom' ? 'b' : 'g'} btn-sm" onclick="obOpenGenerator()">✨ Criar à Medida</button>
+        <button type="button" class="g btn-sm" onclick="obOpenPaste()">📋 Colar Texto</button>
+      </div>
+
+      ${obState.planMode === 'custom' && obState.customLabel ? `<div class="subbox row-between" style="border-color:var(--border-hi)">
+        <span class="t-xs t-acc fw-b">${esc(obState.customLabel)}</span>
+        <button type="button" class="g btn-xs shrink0" onclick="obOpenGenerator()">✏️ Editar</button>
+      </div>` : ''}
+
+      <div class="col-sm mt1">
+        <span class="t-xxs upper t-dim fw-b">Ou escolhe um modelo pronto:</span>
+        ${Object.entries(PLAN_TEMPLATES).map(([k, t]) => `<button type="button" class="ob-tpl-btn ${obState.planMode === 'tpl' && obState.tpl === k ? 'on' : ''}" onclick="obPickTpl('${k}')">
           <b class="t-xs">${t.label}</b>
           <span class="t-xxs t-dim">${t.desc}</span>
         </button>`).join('')}
       </div>
 
-      <button class="b btn-full mt2" ${obState.checking ? 'disabled' : ''} onclick="obSubmit(false)">${obState.checking ? '⏳ A verificar perfil...' : '🚀 Entrar no GYM RPG'}</button>
-    </div>
+      <div class="row mt2">
+        <button type="button" class="g btn-sm" onclick="obState.step=2;R()">← Voltar</button>
+        <button type="button" class="b f1" onclick="obSubmit(false)">⚡ ACEITAR O DESPERTAR</button>
+      </div>
+    </div>`}
   </div>`;
 }
 
@@ -13174,6 +13734,7 @@ function smartMergeObjects(rd, L) {
     races: mergedRaces,
     racesDel,
     mch: mergeMch(rd.mch, L.mch),
+    awake: Object.assign({}, rd.awake || {}, L.awake || {}),
     mbTitles: lPxTs > rPxTs ? Object.assign({}, L.mbTitles || {}) : rPxTs > lPxTs ? Object.assign({}, rd.mbTitles || {}) : Object.assign({}, rd.mbTitles || {}, L.mbTitles || {}),
     duelClaims: Object.assign({}, rd.duelClaims || {}, L.duelClaims || {}),
     duelRec: (L.duelRec && ((+L.duelRec.w || 0) + (+L.duelRec.l || 0) + (+L.duelRec.t || 0)) >= ((+(rd.duelRec && rd.duelRec.w) || 0) + (+(rd.duelRec && rd.duelRec.l) || 0) + (+(rd.duelRec && rd.duelRec.t) || 0))) ? L.duelRec : (rd.duelRec || { w: 0, l: 0, t: 0 }),
@@ -13191,7 +13752,8 @@ function replaceD(o, preserveEdit) {
   const prevRaceEdit = preserveEdit ? raceEditId : '';
   editIdx = -1; raceEditId = '';
   Object.keys(D).forEach(k => delete D[k]);
-  Object.assign(D, { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 } }, o);
+  Object.assign(D, { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 }, awake: {} }, o);
+  if (!D.awake || typeof D.awake !== 'object') D.awake = {};
   if (!D.exTypes || typeof D.exTypes !== 'object') D.exTypes = {};
   if (!D.exNotes || typeof D.exNotes !== 'object') D.exNotes = {};
   if (!Array.isArray(D.races)) D.races = [];
@@ -13785,7 +14347,7 @@ function vBkHistHtml() {
 }
 
 const out = t => { $('#io').value = t; $('#io').select(); };
-const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
+const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, awake: D.awake || {}, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
 const xc = () => out('data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n'));
 const cp = () => { const t = $('#io'); t.select(); try { navigator.clipboard.writeText(t.value).catch(() => document.execCommand('copy')); } catch (e) { document.execCommand('copy'); } toast('Copiado'); };
 const fl = i => { const r = new FileReader(); r.onload = () => imp(r.result); r.readAsText(i.files[0]); };
@@ -13806,6 +14368,7 @@ function imp(t) {
       if (Array.isArray(o.races)) D.races = mergeRaces(D.races, o.races, D.racesDel);
       if (Array.isArray(o.racesDel)) D.racesDel = [...new Set([...(D.racesDel || []), ...o.racesDel])];
       if (o.mch) D.mch = mergeMch(D.mch, o.mch);
+      if (o.awake && typeof o.awake === 'object') D.awake = Object.assign({}, D.awake || {}, o.awake);
       if (o.mbTitles && typeof o.mbTitles === 'object') D.mbTitles = Object.assign({}, D.mbTitles || {}, o.mbTitles);
       if (o.duelClaims && typeof o.duelClaims === 'object') D.duelClaims = Object.assign({}, D.duelClaims || {}, o.duelClaims);
       if (o.duelRec && typeof o.duelRec === 'object') D.duelRec = o.duelRec;
@@ -13871,7 +14434,7 @@ function rz() {
   editIdx = -1; raceEditId = '';
   const keepDuo = (DUO && DUO.url) ? { url: DUO.url, room: DUO.room, me: DUO.me, ...(DUO.partnerName ? { partnerName: DUO.partnerName } : {}) } : undefined;
   const keepPlans = D.plans ? D.plans : undefined;
-  D = { p: Object.assign({}, P.defaultProfile, { v81XpOff: 0 }, P.isFriendsApp ? { gender: P.isMidina ? 'f' : 'm' } : {}), ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, u: {}, races: [], racesDel: [], mch: {}, ts: Date.now(), ...(keepPlans ? { plans: keepPlans } : {}), ...(keepDuo ? { duo: keepDuo } : {}) };
+  D = { p: Object.assign({}, P.defaultProfile, { v81XpOff: 0 }, P.isFriendsApp ? { gender: P.isMidina ? 'f' : 'm' } : {}), ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, awake: {}, ts: Date.now(), ...(keepPlans ? { plans: keepPlans } : {}), ...(keepDuo ? { duo: keepDuo } : {}) };
   save();
   flushCloudNow();
   duoPushWorkout(null, null, S());
@@ -13935,6 +14498,7 @@ function vDados() {
       <button class="b btn-sm btn-full mt1" onclick="enablePush()">🔔 Ativar Notificações Push</button>
     </div>
 
+    ${vWeeklyGoalCfg()}
     ${vProfilePhotoCfg()}
     ${vPaletteCfg()}
     ${vRestSoundCfg()}
@@ -13987,6 +14551,7 @@ function vDados() {
     </div>
   </div>
 
+  ${vWeeklyGoalCfg()}
   ${vProfilePhotoCfg()}
   ${vPaletteCfg()}
 
