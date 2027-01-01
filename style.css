@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v10.2 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
+   GYM RPG v10.3 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
    Fundo Obsidiana neutro · 5 Paletas controladas por [data-palette]
    ========================================================================== */
 
@@ -683,7 +683,7 @@ h1, h2, h3, .hud-font, .ar-boss-name, .hero-lv {
 
 .set-head {
   display: grid;
-  grid-template-columns: 22px 1fr 1fr 68px;
+  grid-template-columns: 22px 1fr 1fr 30px;
   gap: 7px;
   margin-top: 10px;
   font-size: 10.5px;
@@ -700,15 +700,10 @@ h1, h2, h3, .hud-font, .ar-boss-name, .hero-lv {
   gap: 7px;
   align-items: center;
   margin-top: 7px;
-  padding: 3px 4px;
+  padding: 2px 3px;
   border-radius: 12px;
   border: 1px solid transparent;
   transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-.set-row.set-done {
-  background: rgba(var(--accent-rgb), 0.10);
-  border-color: rgba(var(--accent-rgb), 0.34);
 }
 
 .i-set {
@@ -724,32 +719,6 @@ h1, h2, h3, .hud-font, .ar-boss-name, .hero-lv {
   display: flex;
   align-items: center;
   gap: 5px;
-}
-
-.set-chk {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: var(--text-dim);
-  border-radius: 10px;
-  width: 34px;
-  height: 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  font-weight: 800;
-  cursor: pointer;
-  padding: 0;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.1s ease;
-}
-
-.set-chk:active { transform: scale(0.93); }
-
-.set-chk.on {
-  background: var(--accent);
-  border-color: transparent;
-  color: var(--accent-ink);
-  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.45);
 }
 
 .set-del {
@@ -4234,14 +4203,8 @@ details.c summary::-webkit-details-marker { display: none; }
   border-radius: 5px;
 }
 
-[data-ui="system"] .set-chk,
 [data-ui="system"] .set-del {
   border-radius: 4px;
-}
-
-[data-ui="system"] .set-chk {
-  border-color: rgba(var(--accent-rgb), 0.30);
-  background: rgba(var(--accent-rgb), 0.06);
 }
 
 [data-ui="system"] .workout-dock {

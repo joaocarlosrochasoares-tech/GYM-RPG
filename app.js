@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v10.2 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v10.3 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -116,7 +116,7 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v10.2';
+const APP_VER = 'v10.3';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
@@ -200,7 +200,7 @@ let lgSub = 'rank';   // 'raid' | 'rank' | 'feed'
 let lgPeriod = 'wk';  // 'wk' | 'prev' | 'mo'
 let lgMetric = 'rel'; // 'rel' | 'xp' | 'km' | 'tr'
 let nxType = 'weight';
-let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, setDone = {}, rs = 0;
+let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, rs = 0;
 let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
 let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h', _lastActiveDay = '';
@@ -735,7 +735,7 @@ function xpE(e, kg) {
 let _sdT = null;
 function flushDraftNow() {
   clearTimeout(_sdT); _sdT = null;
-  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick, setDone })); } catch (e) {}
+  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick })); } catch (e) {}
 }
 const sd = immediate => {
   if (immediate) return flushDraftNow();
@@ -3356,25 +3356,6 @@ function sp() {
 
 /* ===== SECÇÃO 2: TREINO (REGISTAR + TEMPORIZADOR + HISTÓRICO) ===== */
 let restSec = 0, restEnd = 0, restTimer = null, _audioCtx = null;
-const REST_PREF_KEY = P.storageKey + '_rest_pref';
-let restPrefSec = 90, autoRestOn = true;
-try {
-  const rp = JSON.parse(localStorage.getItem(REST_PREF_KEY) || 'null');
-  if (rp && typeof rp === 'object') {
-    if ([60, 90, 120, 180].includes(+rp.sec)) restPrefSec = +rp.sec;
-    if (typeof rp.auto === 'boolean') autoRestOn = rp.auto;
-  }
-} catch (e) {}
-function saveRestPref() {
-  try { localStorage.setItem(REST_PREF_KEY, JSON.stringify({ sec: restPrefSec, auto: autoRestOn })); } catch (e) {}
-}
-function toggleAutoRest() {
-  autoRestOn = !autoRestOn;
-  saveRestPref();
-  const btn = $('#autoRestBtn');
-  if (btn) btn.className = (autoRestOn ? 'b' : 'g') + ' btn-xs btn-sq';
-  toast(autoRestOn ? `⏱️ Auto-descanso ligado (${restPrefSec === 180 ? '3m' : restPrefSec + 's'} ao marcar ✓)` : 'Auto-descanso pausado');
-}
 const SND_KEY = P.storageKey + '_rest_snd';
 let SND = { vol: 140, tone: 'gym' };
 try {
@@ -3563,15 +3544,7 @@ function checkRestTick() {
   }
 }
 
-function startRest(sec, keepPref) {
-  if (!keepPref && [60, 90, 180].includes(+sec)) {
-    restPrefSec = +sec;
-    saveRestPref();
-    [60, 90, 180].forEach(v => {
-      const b = $('#rp_' + v);
-      if (b) b.className = (restPrefSec === v ? 'b' : 'g') + ' btn-xs btn-sq';
-    });
-  }
+function startRest(sec) {
   unlockAudio();
   reqWakeLock();
   clearInterval(restTimer);
@@ -3933,20 +3906,16 @@ function vLog() {
       </div>` : ''}
       ${prTargetTxt(effN)}
       ${plateau ? `<div class="ex-plateau-pill">⚠️ Estagnado há ${plateau.count} sessões — tenta +1 rep, micro-carga ou variar o estímulo</div>` : ''}
-      <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span><span class="tr">OK</span></div>
-      ${st.map(([w, r], j) => {
-        const isDone = !!(setDone[day] && setDone[day][n] && setDone[day][n][j]);
-        return `<div id="sr_${i}_${j}" class="set-row${isDone ? ' set-done' : ''}">
+      <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span><span></span></div>
+      ${st.map(([w, r], j) => `<div id="sr_${i}_${j}" class="set-row">
         <span class="t-xs t-mut num tc">${j + 1}</span>
         <input class="i i-set" inputmode="decimal" aria-label="${esc(h1)}, série ${j + 1}" placeholder="${cx ? esc(c[0]) : bw ? '0' : 'kg'}" value="${esc(w)}" oninput="sv(${i},${j},0,${isTmW ? 'normTimeInp(this,event)' : 'this.value'})">
         <input class="i i-set" inputmode="${isTm ? 'decimal' : 'numeric'}" aria-label="${esc(h2)}, série ${j + 1}" placeholder="${cx ? esc(c[1]) : 'reps'}" value="${esc(r)}" oninput="sv(${i},${j},1,${isTm ? 'normTimeInp(this,event)' : 'this.value'})">
         <div class="set-act">
           <span id="pr_${i}_${j}" class="pr-tag hidden">🏅 PR</span>
-          <button type="button" id="chk_${i}_${j}" class="set-chk ${isDone ? 'on' : ''}" onclick="toggleSetDone(${i},${j})" title="Marcar série concluída" aria-label="Concluir série ${j + 1}">✓</button>
           ${st.length > 1 ? `<button type="button" class="set-del" onclick="delSet(${i},${j})" title="Apagar série" aria-label="Apagar série ${j + 1}">✕</button>` : ''}
         </div>
-      </div>`;
-      }).join('')}
+      </div>`).join('')}
       <div class="row-between mt2">
         <button class="g btn-xs" onclick="as(${i})">+ Série</button>
         <span id="vo${i}" class="t-xxs tr ${cx ? 't-mut' : 't-soft'}">${cx ? 'Cardio · XP pelas kcal estimadas' : ''}</span>
@@ -3981,10 +3950,9 @@ function vLog() {
         <span id="restVal" class="rest-time-sm num">${fmtRest(restSec)}</span>
       </div>
       <div class="row" style="gap:4px">
-        <button type="button" id="rp_60" class="${restPrefSec === 60 ? 'b' : 'g'} btn-xs btn-sq" onclick="startRest(60)">60s</button>
-        <button type="button" id="rp_90" class="${restPrefSec === 90 ? 'b' : 'g'} btn-xs btn-sq" onclick="startRest(90)">90s</button>
-        <button type="button" id="rp_180" class="${restPrefSec === 180 ? 'b' : 'g'} btn-xs btn-sq" onclick="startRest(180)">3m</button>
-        <button type="button" id="autoRestBtn" class="${autoRestOn ? 'b' : 'g'} btn-xs btn-sq" onclick="toggleAutoRest()" title="Iniciar descanso automaticamente ao marcar ✓">⚡</button>
+        <button type="button" class="g btn-xs btn-sq" onclick="startRest(60)">60s</button>
+        <button type="button" class="g btn-xs btn-sq" onclick="startRest(90)">90s</button>
+        <button type="button" class="g btn-xs btn-sq" onclick="startRest(180)">3m</button>
         <button type="button" id="restStop" class="g btn-xs btn-sq btn-danger ${restSec > 0 ? '' : 'hidden'}" onclick="stopRest()">✕</button>
       </div>
     </div>
@@ -4108,26 +4076,10 @@ function upd() {
 
 const sv = (i, j, c, v) => { draft[day][EX(day)[i]][j][c] = v; upd(); sd(); pingTrainingPresence(false); };
 const as = i => { draft[day][EX(day)[i]].push(['', '']); sd(); R(); };
-function toggleSetDone(i, j) {
-  const name = EX(day)[i];
-  if (!name) return;
-  setDone[day] = setDone[day] || {};
-  const arr = setDone[day][name] = setDone[day][name] || [];
-  const next = !arr[j];
-  arr[j] = next;
-  const row = $(`#sr_${i}_${j}`), btn = $(`#chk_${i}_${j}`);
-  if (row) row.classList.toggle('set-done', next);
-  if (btn) btn.classList.toggle('on', next);
-  sd();
-  pingTrainingPresence(false);
-  if (next && autoRestOn) startRest(restPrefSec, true);
-}
-
 function delSet(i, j) {
   const name = EX(day)[i], arr = draft[day] && draft[day][name];
   if (!arr || arr.length <= 1) return;
   arr.splice(j, 1);
-  if (setDone[day] && setDone[day][name]) setDone[day][name].splice(j, 1);
   sd(); R();
 }
 
@@ -5222,8 +5174,8 @@ function finMergeWith(otherDay, targetDay) {
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(targetDay);
   const mergedEx = (targetDay === otherDay ? sumOth.validEx.concat(sumCur.validEx) : sumCur.validEx.concat(sumOth.validEx));
   if (!mergedEx.length) return toast('Introduz pelo menos uma série com reps.');
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; delete setDone[day];
-  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay]; delete setDone[otherDay];
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day];
+  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay];
   day = targetDay;
   cPick = 0; sd(true);
   commitWorkoutSession(targetDay, dVal, mergedEx, false, null);
@@ -5239,7 +5191,7 @@ function finSaveAllDrafts() {
     const sum = getDraftSummary(dName);
     if (!sum.validEx.length) return;
     const dVal = (dName === day && $('#dt') && $('#dt').value) || getDayDate(dName);
-    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName]; delete setDone[dName];
+    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName];
     commitWorkoutSession(dName, dVal, sum.validEx, false, null, idx < lastIdx);
   });
   cPick = 0; sd(true);
@@ -5425,7 +5377,7 @@ function fin(opts) {
     }
   }
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(day);
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; delete setDone[day]; cPick = 0; sd(true);
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; cPick = 0; sd(true);
   commitWorkoutSession(day, dVal, sum.validEx, isEdit, oldS, false);
 }
 
@@ -5500,7 +5452,6 @@ function cancelEdit() {
     delete tmpEx[day];
     delete dvByDay[day];
     delete cardioPick[day];
-    delete setDone[day];
     editIdx = -1;
     sd();
     toast('Edição cancelada');
@@ -13792,7 +13743,6 @@ function boot() {
       if (z.dv && typeof z.dv === 'string' && !Object.keys(dvByDay).length) dvByDay[day] = z.dv;
       tmpEx = z.tmpEx || {};
       cardioPick = z.cardioPick || {};
-      setDone = z.setDone || {};
     }
   } catch (e) {}
   _lastActiveDay = td();
