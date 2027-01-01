@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.18 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.19 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,7 +19,7 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.18';
+const APP_VER = 'v9.19';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
@@ -11106,7 +11106,6 @@ async function leagueRollbackMegaBossMonth(ym, base, mbObj, eventsObj) {
   }
 }
 
-let _claimingMB = false;
 async function leagueClaimMegaBoss(ym) {
   if (_claimingMB) return;
   const st = computeMegaBossState(S());
