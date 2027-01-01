@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.2 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.3 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -111,21 +111,370 @@ const KEY = P.storageKey;
 const LEGACY_BAD_FB_URL = 'https://gym-rpg-casal-default-rtdb.europe-west1.firebasedatabase.app';
 const DEFAULT_FB_URL = (P.defaultFbUrl && P.defaultFbUrl !== LEGACY_BAD_FB_URL) ? P.defaultFbUrl : 'https://gym-rpg-casal-6f1d8-default-rtdb.europe-west1.firebasedatabase.app';
 const LEAGUE_ROOM = P.leagueRoom || 'liga-amigos';
+
+/* ===== v11.3: FIREBASE AUTHENTICATION (NÍVEL 2 · REST API + SESSÃO PERMANENTE) ===== */
+const FB_API_KEY = 'AIzaSyAgXer62zX-vRjkPQBmy64M_CqbzGD2Dus';
+const FB_ADMIN_UID = 'oTWFY2ODdJWI3iyYuPEIXFzcxpq2';
+const FB_MIDINA_UID = 'Vqbg9QS0NJQXTYdaTwzEwZE0A3s2';
+const FB_AUTH_KEY = P.storageKey + '_fbauth_v1';
+
+let FBA = { uid: '', email: '', idToken: '', refreshToken: '', exp: 0, memberOk: false, busy: false, err: '' };
+try {
+  const savedAuth = JSON.parse(localStorage.getItem(FB_AUTH_KEY) || 'null');
+  if (savedAuth && typeof savedAuth === 'object') Object.assign(FBA, savedAuth, { busy: false, err: '' });
+} catch (e) {}
+
+const isFbAuthed = () => !!(FBA.uid && FBA.refreshToken);
+const isCoreAuthUid = uid => uid === FB_ADMIN_UID || uid === FB_MIDINA_UID;
+
+function saveFbAuth() {
+  try {
+    localStorage.setItem(FB_AUTH_KEY, JSON.stringify({
+      uid: FBA.uid, email: FBA.email, idToken: FBA.idToken,
+      refreshToken: FBA.refreshToken, exp: FBA.exp, memberOk: !!FBA.memberOk
+    }));
+  } catch (e) {}
+}
+
+function clearFbAuth() {
+  FBA = { uid: '', email: '', idToken: '', refreshToken: '', exp: 0, memberOk: false, busy: false, err: '' };
+  try { localStorage.removeItem(FB_AUTH_KEY); } catch (e) {}
+}
+
+function fbAuthErrMsg(code) {
+  const c = String(code || '').toUpperCase();
+  if (c.includes('EMAIL_EXISTS')) return 'Este email já tem conta. Toca em "Já tenho conta — Entrar".';
+  if (c.includes('INVALID_LOGIN_CREDENTIALS') || c.includes('INVALID_PASSWORD') || c.includes('EMAIL_NOT_FOUND')) return 'Email ou palavra-passe incorretos.';
+  if (c.includes('WEAK_PASSWORD')) return 'A palavra-passe precisa de pelo menos 6 caracteres.';
+  if (c.includes('INVALID_EMAIL')) return 'Email inválido — verifica o endereço.';
+  if (c.includes('TOO_MANY_ATTEMPTS')) return 'Demasiadas tentativas. Aguarda alguns minutos e tenta de novo.';
+  if (c.includes('USER_DISABLED')) return 'Esta conta foi desativada.';
+  return code ? `Erro de autenticação (${code})` : 'Erro ao comunicar com o servidor de autenticação.';
+}
+
+const _origFetch = window.fetch.bind(window);
+let _fbRefProm = null;
+
+async function fbAuthRefresh(force) {
+  if (!FBA.refreshToken) return '';
+  if (!force && FBA.idToken && Date.now() < (+FBA.exp || 0) - 120000) return FBA.idToken;
+  if (_fbRefProm) return _fbRefProm;
+  _fbRefProm = (async () => {
+    try {
+      const r = await _origFetch(`https://securetoken.googleapis.com/v1/token?key=${FB_API_KEY}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(FBA.refreshToken)}`
+      });
+      const j = await r.json().catch(() => null);
+      if (r.ok && j && j.id_token) {
+        FBA.idToken = j.id_token;
+        FBA.refreshToken = j.refresh_token || FBA.refreshToken;
+        FBA.uid = j.user_id || FBA.uid;
+        FBA.exp = Date.now() + (+j.expires_in || 3600) * 1000;
+        if (isCoreAuthUid(FBA.uid)) FBA.memberOk = true;
+        saveFbAuth();
+        return FBA.idToken;
+      }
+      const errC = (j && j.error && (j.error.message || j.error)) ? String(j.error.message || j.error) : '';
+      if (/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_DISABLED|USER_NOT_FOUND/i.test(errC)) {
+        clearFbAuth();
+      }
+      return '';
+    } catch (e) {
+      return FBA.idToken || '';
+    } finally {
+      _fbRefProm = null;
+    }
+  })();
+  return _fbRefProm;
+}
+
+function appendFbAuthToken(url, tok) {
+  if (!tok || typeof url !== 'string' || /[?&]auth=/.test(url)) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'auth=' + encodeURIComponent(tok);
+}
+
+window.fetch = function(input, init) {
+  const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+  if (typeof url === 'string' && url.includes('.firebasedatabase.app/')) {
+    if (init && init.keepalive) {
+      return _origFetch(appendFbAuthToken(url, FBA.idToken), init);
+    }
+    return (async () => {
+      const tok = await fbAuthRefresh(false);
+      let res = await _origFetch(appendFbAuthToken(url, tok), init);
+      if (res && res.status === 401 && FBA.refreshToken) {
+        const tok2 = await fbAuthRefresh(true);
+        if (tok2 && tok2 !== tok) {
+          res = await _origFetch(appendFbAuthToken(url, tok2), init);
+        }
+      }
+      return res;
+    })();
+  }
+  return _origFetch(input, init);
+};
+
+async function fbCheckOrJoinLeague(inviteCode) {
+  if (!FBA.uid) return { ok: false, err: 'Sessão não iniciada.' };
+  if (isCoreAuthUid(FBA.uid)) {
+    FBA.memberOk = true;
+    saveFbAuth();
+    return { ok: true };
+  }
+  const fbUrl = (typeof DUO !== 'undefined' && DUO.url) || DEFAULT_FB_URL;
+  const memUrl = `${fbUrl}/rooms/${LEAGUE_ROOM}/members/${encodeURIComponent(FBA.uid)}.json`;
+  try {
+    const chkR = await fetch(memUrl, { cache: 'no-store' });
+    if (chkR && chkR.ok) {
+      const existing = await chkR.json();
+      if (existing && typeof existing === 'object') {
+        FBA.memberOk = true;
+        saveFbAuth();
+        return { ok: true };
+      }
+    }
+  } catch (e) {}
+
+  const cleanCode = String(inviteCode || '').trim().toUpperCase();
+  if (!cleanCode) return { ok: false, needsCode: true, err: 'Introduz o Código da Liga (pede ao João no WhatsApp).' };
+
+  const slug = getMySlug();
+  const meName = (typeof DUO !== 'undefined' && DUO.me) || (obState && obState.name) || P.defaultName;
+  try {
+    const putR = await fetch(memUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: cleanCode, name: meName, slug, email: FBA.email, ts: Date.now() })
+    });
+    if (putR && putR.ok) {
+      FBA.memberOk = true;
+      saveFbAuth();
+      return { ok: true };
+    }
+    return { ok: false, badCode: true, err: '❌ Código da Liga incorreto (ou acesso bloqueado pelo Admin).' };
+  } catch (e) {
+    return { ok: false, err: 'Sem ligação ao Firebase para validar o Código da Liga.' };
+  }
+}
+
+async function fbAuthRequest(endpoint, email, password) {
+  const r = await _origFetch(`https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${FB_API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.idToken) {
+    throw new Error(fbAuthErrMsg(j && j.error && j.error.message));
+  }
+  FBA.uid = j.localId || '';
+  FBA.email = j.email || email.trim();
+  FBA.idToken = j.idToken;
+  FBA.refreshToken = j.refreshToken || '';
+  FBA.exp = Date.now() + (+j.expiresIn || 3600) * 1000;
+  FBA.memberOk = isCoreAuthUid(FBA.uid);
+  FBA.err = '';
+  saveFbAuth();
+  return FBA;
+}
+
+async function fbAuthSendReset(email) {
+  const em = String(email || '').trim();
+  if (!em || !em.includes('@')) return toast('Escreve primeiro o teu email para receberes o link de recuperação.');
+  try {
+    const r = await _origFetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FB_API_KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: em })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return toast('⚠️ ' + fbAuthErrMsg(j && j.error && j.error.message));
+    toast(`📧 Email de reposição enviado para ${em}! Verifica a caixa de entrada e spam.`);
+  } catch (e) {
+    toast('⚠️ Não foi possível enviar o email agora.');
+  }
+}
+
+function fbAuthSignOut() {
+  if (!confirm('Terminar a sessão da Conta Segura neste telemóvel? (Os teus treinos locais ficam guardados.)')) return;
+  clearFbAuth();
+  CL.fbReady = false;
+  CL.fbOk = false;
+  toast('🔓 Sessão terminada.');
+  R();
+}
+
+let _fbaMode = 'login';
+
+function openFbAuthModal(mode) {
+  _fbaMode = (mode === 'signup' || mode === 'code') ? mode : 'login';
+  if (!P.isFriendsApp && _fbaMode !== 'login') _fbaMode = 'login';
+  const old = $('#fbAuthModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'fbAuthModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:410px">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">🔐 Segurança Nível 2</div>
+        <div class="t-lg fw-b hud-font">Conta Segura Firebase</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('fbAuthModal').remove()">✕</button>
+    </div>
+    <div id="fbAuthBody" class="col"></div>
+  </div>`;
+  document.body.append(o);
+  renderFbAuthModalBody();
+}
+
+function renderFbAuthModalBody() {
+  const body = $('#fbAuthBody');
+  if (!body) return;
+  const isFr = !!P.isFriendsApp;
+  const needCodeOnly = isFbAuthed() && !FBA.memberOk && isFr;
+  if (needCodeOnly) _fbaMode = 'code';
+
+  if (_fbaMode === 'code') {
+    body.innerHTML = `
+      <div class="subbox t-xs t-dim">Sessão iniciada como <b class="t-acc">${esc(FBA.email)}</b>. Falta só validar o <b>Código da Liga</b> (pede ao João no WhatsApp) para desbloquear o ranking e os backups.</div>
+      <label class="t-xs t-dim">🔑 Código Secreto da Liga
+        <input id="fbaCode" class="i mt1" placeholder="Ex: TITA2027" autocapitalize="characters" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
+      </label>
+      <div class="row mt2">
+        <button type="button" class="g btn-sm" onclick="fbAuthSignOut();document.getElementById('fbAuthModal')?.remove()">Sair</button>
+        <button type="button" id="fbaSubmitBtn" class="b btn-sm f1" onclick="submitFbAuthModal()">🔓 Validar Código</button>
+      </div>`;
+    return;
+  }
+
+  body.innerHTML = `
+    ${isFr ? `<div class="subtabs">
+      <button type="button" class="subtab ${_fbaMode === 'signup' ? 'on' : ''}" onclick="_fbaMode='signup';renderFbAuthModalBody()">✨ Criar Conta</button>
+      <button type="button" class="subtab ${_fbaMode === 'login' ? 'on' : ''}" onclick="_fbaMode='login';renderFbAuthModalBody()">🔑 Já tenho conta</button>
+    </div>` : `<div class="t-xs t-dim">Entra uma única vez com o teu email e palavra-passe da conta Firebase. A sessão fica ativa permanentemente neste telemóvel.</div>`}
+    <label class="t-xs t-dim">📧 Email
+      <input id="fbaEmail" class="i mt1" type="email" autocomplete="email" placeholder="o.teu@email.com" value="${esc(FBA.email || '')}">
+    </label>
+    <label class="t-xs t-dim">🔒 Palavra-passe
+      <input id="fbaPass" class="i mt1" type="password" autocomplete="${_fbaMode === 'signup' ? 'new-password' : 'current-password'}" placeholder="${_fbaMode === 'signup' ? 'Mínimo 6 caracteres' : 'A tua palavra-passe'}" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
+    </label>
+    ${(isFr && _fbaMode === 'signup') ? `<label class="t-xs t-dim">🔑 Código Secreto da Liga
+      <input id="fbaCode" class="i mt1" placeholder="Pede o código ao João" autocapitalize="characters" onkeydown="if(event.key==='Enter')submitFbAuthModal()">
+    </label>` : ''}
+    <button type="button" id="fbaSubmitBtn" class="b btn-full mt1" onclick="submitFbAuthModal()">${_fbaMode === 'signup' ? '🔐 Criar Conta &amp; Proteger Dados' : '🔐 Entrar na Conta Segura'}</button>
+    ${_fbaMode === 'login' ? `<button type="button" class="g btn-xs btn-full" onclick="fbAuthSendReset($('#fbaEmail')?.value)">📧 Esqueci-me da palavra-passe</button>` : ''}`;
+}
+
+async function submitFbAuthModal() {
+  const btn = $('#fbaSubmitBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ A autenticar...'; }
+  try {
+    if (_fbaMode === 'code') {
+      const code = ($('#fbaCode')?.value || '').trim();
+      const mRes = await fbCheckOrJoinLeague(code);
+      if (!mRes.ok) {
+        toast(mRes.err);
+        if (btn) { btn.disabled = false; btn.textContent = '🔓 Validar Código'; }
+        return;
+      }
+    } else {
+      const email = ($('#fbaEmail')?.value || '').trim();
+      const pass = $('#fbaPass')?.value || '';
+      const code = ($('#fbaCode')?.value || '').trim();
+      if (!email || !email.includes('@')) throw new Error('Indica um email válido.');
+      if (pass.length < 6) throw new Error('A palavra-passe precisa de pelo menos 6 caracteres.');
+      if (_fbaMode === 'signup' && P.isFriendsApp && !code) throw new Error('Introduz o Código da Liga (pede ao João).');
+      await fbAuthRequest(_fbaMode === 'signup' ? 'accounts:signUp' : 'accounts:signInWithPassword', email, pass);
+      if (P.isFriendsApp) {
+        const mRes = await fbCheckOrJoinLeague(code);
+        if (!mRes.ok) {
+          toast(mRes.err);
+          renderFbAuthModalBody();
+          return;
+        }
+      }
+    }
+
+    const modal = $('#fbAuthModal'); if (modal) modal.remove();
+    CL.fbReady = false;
+    CL.fbErr = '';
+    toast('🔐 Conta Segura ligada! A sincronizar os teus dados...');
+    R();
+    await fbCloudPull(false);
+    duoPoll(true);
+    leaguePush(null, null, S()).then(() => leaguePoll(true));
+  } catch (e) {
+    toast('⚠️ ' + ((e && e.message) || 'Erro ao autenticar.'));
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = _fbaMode === 'signup' ? '🔐 Criar Conta & Proteger Dados' : _fbaMode === 'code' ? '🔓 Validar Código' : '🔐 Entrar na Conta Segura';
+    }
+  }
+}
+
+function vFbAuthBanner() {
+  if (isFbAuthed() && (FBA.memberOk || !P.isFriendsApp)) return '';
+  if (isFbAuthed() && P.isFriendsApp && !FBA.memberOk) {
+    return `<div class="c c-warn col-sm">
+      <div class="row-between">
+        <b class="t-gold t-xs">🔑 Falta validar o Código da Liga</b>
+        <button type="button" class="b btn-xs shrink0" onclick="openFbAuthModal('code')">Validar</button>
+      </div>
+      <div class="t-xxs t-dim">Conta <b>${esc(FBA.email)}</b> ligada — falta só colocar o código da Liga para sincronizar.</div>
+    </div>`;
+  }
+  return `<div class="c c-warn col-sm">
+    <div class="row-between">
+      <b class="t-gold t-xs">🔐 Ativa a Conta Segura (Nível 2)</b>
+      <button type="button" class="b btn-xs shrink0" onclick="openFbAuthModal('${P.isFriendsApp ? 'signup' : 'login'}')">${P.isFriendsApp ? 'Proteger' : 'Entrar'}</button>
+    </div>
+    <div class="t-xxs t-dim">${P.isFriendsApp ? 'Liga um email e palavra-passe à tua conta para blindar os teus treinos e backups na nuvem.' : 'Faz login uma única vez com a tua conta Firebase para blindar a sala privada e ativar permissões reais de servidor.'}</div>
+  </div>`;
+}
+
+function vFirebaseAuthCard() {
+  const ok = isFbAuthed();
+  const fullOk = ok && (FBA.memberOk || !P.isFriendsApp);
+  return `<div class="c ${fullOk ? 'c-hi' : 'c-warn'} col-sm">
+    <div class="row-between">
+      <b class="t-acc">🔐 Conta Segura (Firebase Auth)</b>
+      <span class="chip ${fullOk ? 'chip-ok' : 'chip-warn'}">${fullOk ? '🔒 Blindada' : ok ? '🔑 Falta Código' : '⚠️ Por ligar'}</span>
+    </div>
+    ${ok ? `<div class="subbox t-xs col-sm">
+      <div class="row-between"><span class="t-dim">Email:</span><b class="trunc">${esc(FBA.email)}</b></div>
+      <div class="row-between t-xxs"><span class="t-dim">UID:</span><code class="t-soft">${esc(FBA.uid)}</code></div>
+      ${FBA.uid === FB_ADMIN_UID ? `<div class="t-xxs t-acc fw-b">🛡️ Autenticado no servidor como Administrador</div>` : ''}
+    </div>
+    <div class="row row-wrap mt1">
+      ${(!FBA.memberOk && P.isFriendsApp) ? `<button type="button" class="b btn-xs f1" onclick="openFbAuthModal('code')">🔑 Inserir Código da Liga</button>` : ''}
+      <button type="button" class="g btn-xs" onclick="fbAuthRefresh(true).then(t=>toast(t?'✅ Token renovado!':'⚠️ Faz login novamente'))">🔄 Renovar sessão</button>
+      <button type="button" class="g btn-xs btn-danger" onclick="fbAuthSignOut()">Sair</button>
+    </div>` : `<div class="t-xs t-dim">${P.isFriendsApp ? 'Cria ou liga a tua conta (Email + Palavra-passe) para proteger o teu backup privado e entrar na Liga blindada.' : 'Entra com o teu Email e Palavra-passe Firebase para proteger a sala de casal e os teus backups.'}</div>
+    <div class="row mt1">
+      <button type="button" class="b btn-sm f1" onclick="openFbAuthModal('${P.isFriendsApp ? 'signup' : 'login'}')">🔐 ${P.isFriendsApp ? 'Criar / Entrar na Conta' : 'Entrar agora'}</button>
+    </div>`}
+  </div>`;
+}
+
 const MEDIA_BASE = P.sharedMediaBase || (/^https?:$/.test(location.protocol) ? '/GYM-RPG/media/' : 'media/');
 const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.2';
+const APP_VER = 'v11.3';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Scroll Fixo nos Treinos & Centro de Controlo Admin (v11.2)',
+  title: 'Segurança Nível 2 · Conta Protegida Firebase (v11.3)',
   items: [
-    '📍 Posição de Scroll Preservada: editar treinos, adicionar/apagar séries, subir/descer exercícios ou ajustar o plano em ⚙️ Gerir e ✨ Criar Plano mantém-te exatamente onde estavas, sem voltar ao topo.',
-    '↕️ Reordenar Dias de Treino: agora também podes subir ou descer a ordem dos dias no gestor ⚙️ Os Meus Treinos.',
-    '📣 Avisos Globais do Sistema: comunicados importantes da Liga aparecem diretamente no topo da app.',
-    { scope: 'owner', text: '🛡️ Centro de Controlo Admin (Só João): Radar de versões/sync/Push dos jogadores, reset de PIN, resgate de backup JSON, Registo de Erros (Crash Log), Diagnóstico 1-toque, Avisos Globais, Moderação de Feed/Duelos e Pré-visualização do Onboarding.' }
+    '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor — só tu acedes aos teus backups e só membros com o Código da Liga entram.',
+    '🛡️ Isolamento de Dados: a sala de casal e os backups privados ficam protegidos por UID no servidor do Firebase.',
+    '🔄 Recuperação Simples noutro Telemóvel: basta entrar com o teu Email e Palavra-passe para restaurar todos os teus treinos e perfil automaticamente.',
+    { scope: 'owner', text: '🔒 Radar Admin atualizado: vê agora quem já ligou a Conta Segura (🔒 vs 🔓) antes de trancares as Regras no Firebase, e remove/bloqueia também por UID.' }
   ]
 };
 
@@ -3481,7 +3830,7 @@ function vHero() {
   const imgCls = `hero-layer av ${P.avatarCover ? 'av-cover' : ''} ${P.avatarFilterBlue ? 'av-blue' : ''}`;
   const vidCls = `hero-layer av ${P.avatarFilterBlue ? 'av-blue' : ''}`;
 
-  return `${dlBanner()}${raceDayBanner(s)}
+  return `${vFbAuthBanner()}${dlBanner()}${raceDayBanner(s)}
   <div class="c c-hi hud-frame hero-card tc">
     ${pe || !curKg ? `<div class="subbox mb2 tl">
       <div class="g3 t-xs">
@@ -6780,7 +7129,8 @@ function sendScheduledPush(toId, title, body, sendAfterISO, targetUrl) {
       title: title || '🏁 GYM RPG · Dia de Prova!',
       body,
       url: targetUrl || myAppUrl(),
-      send_after: sendAfterISO
+      send_after: sendAfterISO,
+      ...(FBA.idToken ? { idToken: FBA.idToken } : {})
     })
   }).then(r => r.ok).catch(() => false);
 }
@@ -9482,7 +9832,7 @@ function sendPartnerPush(title, body) {
   if (!PUSH_WORKER_URL || !body || !to) return;
   fetch(PUSH_WORKER_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ to, title: title || 'GYM RPG · Arena de Casal', body, url: P.isFriendsApp ? myAppUrl() : (PARTNER_URL || undefined) })
+    body: JSON.stringify({ to, title: title || 'GYM RPG · Arena de Casal', body, url: P.isFriendsApp ? myAppUrl() : (PARTNER_URL || undefined), ...(FBA.idToken ? { idToken: FBA.idToken } : {}) })
   }).catch(() => {});
 }
 
@@ -9494,7 +9844,7 @@ function sendUserPush(toSlug, title, body) {
     : (baseOrigin + '/GYM-RPG-Amigos/');
   fetch(PUSH_WORKER_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ to: toSlug, title: title || 'GYM RPG · Liga de Amigos', body, url: targetUrl })
+    body: JSON.stringify({ to: toSlug, title: title || 'GYM RPG · Liga de Amigos', body, url: targetUrl, ...(FBA.idToken ? { idToken: FBA.idToken } : {}) })
   }).catch(() => {});
 }
 
@@ -11542,6 +11892,7 @@ async function leaguePush(ns, g, s1, customEv) {
     wkDuelRel: st.duel.rel, wkDuelTrades: st.duel.trades,
     mo: st.ym, moRel: st.mo.rel, moXP: st.mo.xp, moDmg: st.mo.dmg, moKm: st.mo.km, moTrades: st.mo.trades,
     appVer: APP_VER,
+    uid: FBA.uid || '',
     pushOn: (typeof Notification !== 'undefined' && Notification.permission === 'granted') ? 1 : 0,
     ts: nowTs
   }, buildHeroSnapshot(s1));
@@ -11741,6 +12092,7 @@ async function leaguePoll(force) {
           JSON.stringify(rem.heroLifts || []) !== JSON.stringify(mySnap.heroLifts) ||
           JSON.stringify(rem.runSnap || null) !== JSON.stringify(mySnap.runSnap || null) ||
           String(rem.appVer || '') !== APP_VER ||
+          (FBA.uid && String(rem.uid || '') !== FBA.uid) ||
           JSON.stringify(rem.muscSnap || null) !== JSON.stringify(mySnap.muscSnap || null);
         if (diff && (!LEAGUE._lastAutoPush || (Date.now() - LEAGUE._lastAutoPush) > 15000)) {
           LEAGUE._lastAutoPush = Date.now();
@@ -13209,10 +13561,74 @@ function vLeague() {
 
 /* ===== ONBOARDING SOLO LEVELING (3 PASSOS) PARA AMIGOS ===== */
 let obState = {
-  step: 1, name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
+  step: 1, authTab: 'new', email: '', pass: '', inviteCode: '',
+  name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
   wkGoal: 3, tpl: 'ppl', planMode: 'tpl', customPlan: null, customLabel: '',
   checking: false, existing: null
 };
+
+async function obLoginRecover() {
+  if (_adminPreviewOb) {
+    toast('👁️ Pré-visualização de recuperação (sem alterar dados).');
+    adminExitOnboardingPreview();
+    return;
+  }
+  const email = ($('#obLoginEmail')?.value ?? obState.email ?? '').trim();
+  const pass = $('#obLoginPass')?.value ?? obState.pass ?? '';
+  obState.email = email;
+  obState.pass = pass;
+  if (!email || !email.includes('@')) return toast('Indica o teu email.');
+  if (pass.length < 6) return toast('Indica a tua palavra-passe (mínimo 6 caracteres).');
+  obState.checking = true; R();
+  try {
+    await fbAuthRequest('accounts:signInWithPassword', email, pass);
+    const mRes = await fbCheckOrJoinLeague(obState.inviteCode);
+    if (!mRes.ok && mRes.needsCode) {
+      obState.checking = false;
+      toast('🔑 Conta validada! Se ainda não estavas na Liga, coloca o Código da Liga abaixo.');
+      R();
+      return;
+    }
+    const raw = await fbJson(`${DEFAULT_FB_URL}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(FBA.uid)}.json`);
+    if (raw && typeof raw === 'object' && (Array.isArray(raw.ss) || raw.p)) {
+      const decoded = fbDecodeKeys(raw);
+      const recName = (decoded.duo && decoded.duo.me) || (decoded.p && decoded.p.name) || email.split('@')[0];
+      const recSlug = slugify(recName);
+      const recGender = (decoded.p && decoded.p.gender === 'f') ? 'f' : 'm';
+      const prof = { name: recName, gender: recGender, slug: recSlug, pin: (decoded.p && decoded.p.pin) || '', onboarded: true };
+      localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
+      if (P.applyFriendProfile) P.applyFriendProfile(prof);
+      applyPalette(getActivePalette().id, false, true);
+      Object.keys(VU).forEach(k => delete VU[k]);
+      VBAD.clear(); HA.pts = []; HA.baseKey = ''; BG.gradKey = '';
+      syncProfileRefs();
+      replaceD(decoded, false);
+      D.p.gender = recGender;
+      DUO.url = DEFAULT_FB_URL;
+      DUO.me = recName;
+      if (D.duo && D.duo.room) { DUO.room = D.duo.room; DUO.partnerName = D.duo.partnerName || ''; arenaTab = 'couple'; }
+      else { DUO.room = ''; arenaTab = 'league'; }
+      localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+      lss(SEEN_VER_KEY, APP_VER);
+      obState.checking = false;
+      invS(); save(); flushCloudNow();
+      leaguePush(null, null, S()).then(() => leaguePoll(true));
+      if (hasCoupleRoom()) duoPushWorkout(null, null, S()).then(() => duoPoll(true));
+      initPush();
+      V = 'h'; R();
+      toast(`✅ Conta « ${recName} » recuperada com sucesso (${D.ss.length} treinos)!`);
+      return;
+    }
+    obState.checking = false;
+    obState.authTab = 'new';
+    toast('✅ Login feito! Completa o teu perfil abaixo para começar.');
+    R();
+  } catch (e) {
+    obState.checking = false;
+    toast('⚠️ ' + ((e && e.message) || 'Erro ao entrar.'));
+    R();
+  }
+}
 
 let _adminPreviewOb = false, _adminPrevPal = '';
 
@@ -13319,16 +13735,24 @@ async function obNextStep() {
   if (obState.step === 2) {
     const kg = pn($('#obKg')?.value ?? obState.kg ?? '');
     let cm = pn($('#obCm')?.value ?? obState.cm ?? '');
-    const rawPin = String($('#obPin')?.value ?? obState.pin ?? '').replace(/\D/g, '').slice(0, 4);
+    const email = ($('#obEmail')?.value ?? obState.email ?? '').trim();
+    const pass = $('#obPass')?.value ?? obState.pass ?? '';
+    const invCode = ($('#obInvite')?.value ?? obState.inviteCode ?? '').trim().toUpperCase();
     if (cm && cm < 3) cm *= 100;
     obState.kg = kg ? String(kg) : '';
     obState.cm = cm ? String(cm) : '';
-    obState.pin = rawPin;
+    obState.email = email;
+    obState.pass = pass;
+    obState.inviteCode = invCode;
     if (!(kg >= 30 && kg <= 300) || !(cm >= 100 && cm <= 250)) {
       return toast('Indica o teu peso (30–300 kg) e altura (100–250 cm).');
     }
-    if (rawPin.length !== 4) {
-      return toast('🔐 Define um PIN de 4 dígitos (ex.: 1234) para proteger a tua conta.');
+    if (!_adminPreviewOb && !isFbAuthed()) {
+      if (!email || !email.includes('@')) return toast('📧 Indica um email válido para proteger a tua conta.');
+      if (pass.length < 6) return toast('🔒 Define uma palavra-passe com pelo menos 6 caracteres.');
+    }
+    if (!_adminPreviewOb && !FBA.memberOk && !invCode) {
+      return toast('🔑 Introduz o Código da Liga (pede ao João no WhatsApp).');
     }
     _genCfg.days = obState.wkGoal || 3;
     obState.step = 3;
@@ -13372,9 +13796,27 @@ async function obSubmit(forceRecover) {
     }
   }
 
-  if (!forceRecover && rawPin.length !== 4) {
-    obState.step = 2; R();
-    return toast('🔐 Define um PIN de 4 dígitos (ex.: 1234) para proteger a tua conta.');
+  if (!forceRecover) {
+    try {
+      if (!isFbAuthed()) {
+        if (!obState.email || !obState.email.includes('@') || (obState.pass || '').length < 6) {
+          obState.step = 2; R();
+          return toast('📧 Preenche o teu Email e Palavra-passe (mín. 6 caracteres).');
+        }
+        obState.checking = true; R();
+        await fbAuthRequest('accounts:signUp', obState.email, obState.pass);
+      }
+      const mRes = await fbCheckOrJoinLeague(obState.inviteCode);
+      obState.checking = false;
+      if (!mRes.ok) {
+        obState.step = 2; R();
+        return toast(mRes.err);
+      }
+    } catch (e) {
+      obState.checking = false;
+      obState.step = 2; R();
+      return toast('⚠️ ' + ((e && e.message) || 'Erro ao criar conta.'));
+    }
   }
 
   const recGender = (forceRecover && obState.existing && obState.existing.data && obState.existing.data.p && obState.existing.data.p.gender) || obState.gender;
@@ -13501,7 +13943,22 @@ function vOnboarding() {
       </div>
     </div>` : ''}
 
-    ${step === 1 ? `<div class="c col">
+    ${step === 1 ? `<div class="subtabs">
+      <button type="button" class="subtab ${obState.authTab !== 'login' ? 'on' : ''}" onclick="obState.authTab='new';R()">✨ Novo Jogador</button>
+      <button type="button" class="subtab ${obState.authTab === 'login' ? 'on' : ''}" onclick="obState.authTab='login';R()">🔑 Já tenho conta</button>
+    </div>` : ''}
+
+    ${(step === 1 && obState.authTab === 'login') ? `<div class="c col">
+      <div class="t-xs t-dim">Entra com o teu email e palavra-passe para recuperar o teu avatar e todos os teus treinos automaticamente.</div>
+      <label class="t-xs t-dim">📧 Email
+        <input id="obLoginEmail" class="i mt1" type="email" autocomplete="email" placeholder="o.teu@email.com" value="${esc(obState.email)}" oninput="obState.email=this.value">
+      </label>
+      <label class="t-xs t-dim">🔒 Palavra-passe
+        <input id="obLoginPass" class="i mt1" type="password" autocomplete="current-password" placeholder="A tua palavra-passe" value="${esc(obState.pass)}" oninput="obState.pass=this.value" onkeydown="if(event.key==='Enter')obLoginRecover()">
+      </label>
+      <button type="button" class="b btn-full mt1" ${obState.checking ? 'disabled' : ''} onclick="obLoginRecover()">${obState.checking ? '⏳ A entrar...' : '🔐 Entrar &amp; Recuperar Conta'}</button>
+      <button type="button" class="g btn-xs btn-full" onclick="fbAuthSendReset($('#obLoginEmail')?.value || obState.email)">📧 Esqueci-me da palavra-passe</button>
+    </div>` : step === 1 ? `<div class="c col">
       <div class="ob-av-preview">
         <img src="${avInfo.frente}" alt="Avatar" class="${avInfo.blue ? 'av-blue' : ''}" onerror="this.style.opacity='0.2'">
         <div class="f1 tl">
@@ -13552,9 +14009,15 @@ function vOnboarding() {
         </label>
       </div>
 
-      <label class="t-xs t-dim">🔐 PIN de 4 dígitos (protege e recupera a tua conta)
-        <input id="obPin" class="i mt1" type="password" inputmode="numeric" maxlength="4" placeholder="Ex: 1234 (4 números)" value="${esc(obState.pin)}" oninput="obState.pin=this.value.replace(/\D/g,'').slice(0,4);this.value=obState.pin">
+      ${!isFbAuthed() ? `<label class="t-xs t-dim">📧 Email (para guardar e recuperar a tua conta)
+        <input id="obEmail" class="i mt1" type="email" autocomplete="email" placeholder="o.teu@email.com" value="${esc(obState.email)}" oninput="obState.email=this.value">
       </label>
+      <label class="t-xs t-dim">🔒 Palavra-passe (mín. 6 caracteres)
+        <input id="obPass" class="i mt1" type="password" autocomplete="new-password" placeholder="Define uma palavra-passe" value="${esc(obState.pass)}" oninput="obState.pass=this.value">
+      </label>` : `<div class="subbox t-xs t-acc">🔒 Conta autenticada: <b>${esc(FBA.email)}</b></div>`}
+      ${!FBA.memberOk ? `<label class="t-xs t-dim">🔑 Código Secreto da Liga (pede ao João)
+        <input id="obInvite" class="i mt1" placeholder="Ex: TITA2027" autocapitalize="characters" value="${esc(obState.inviteCode)}" oninput="obState.inviteCode=this.value.toUpperCase()">
+      </label>` : ''}
 
       <div class="col-sm">
         <span class="t-xs t-dim">🎯 Quantos treinos queres fazer por semana?</span>
@@ -14134,7 +14597,8 @@ function fbBackupUrl() {
   if (!base) return '';
   if (P.isFriendsApp) {
     if (isOnboardingNeeded()) return '';
-    return `${base}/rooms/${encodeURIComponent(LEAGUE_ROOM)}/backups/${encodeURIComponent(getMySlug())}.json`;
+    const bkKey = FBA.uid || getMySlug();
+    return `${base}/rooms/${encodeURIComponent(LEAGUE_ROOM)}/backups/${encodeURIComponent(bkKey)}.json`;
   }
   return `${base}/rooms/${encodeURIComponent(DUO.room || 'joao-midina')}/backups/${encodeURIComponent(P.theme)}.json`;
 }
@@ -14143,7 +14607,8 @@ function fbBackupTsUrl() {
   if (!base) return '';
   if (P.isFriendsApp) {
     if (isOnboardingNeeded()) return '';
-    return `${base}/rooms/${encodeURIComponent(LEAGUE_ROOM)}/backups/${encodeURIComponent(getMySlug())}/ts.json`;
+    const bkKey = FBA.uid || getMySlug();
+    return `${base}/rooms/${encodeURIComponent(LEAGUE_ROOM)}/backups/${encodeURIComponent(bkKey)}/ts.json`;
   }
   return `${base}/rooms/${encodeURIComponent(DUO.room || 'joao-midina')}/backups/${encodeURIComponent(P.theme)}/ts.json`;
 }
@@ -14245,6 +14710,15 @@ async function fbCloudPullInner(manual) {
   renderTopbar();
   try {
     const res = await fetch(url, { cache: 'no-store' });
+    if (res.status === 401 || res.status === 403) {
+      CL.fbOk = false;
+      CL.fbErr = isFbAuthed() ? 'Sem permissão no servidor (verifica o Código da Liga)' : 'Faz login na Conta Segura em ⚙️ Dados';
+      CL.fbSyncing = false;
+      renderTopbar();
+      if (V === 'd') R();
+      if (manual) toast('🔐 ' + CL.fbErr);
+      return;
+    }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const rawRd = await res.json();
     const rd = rawRd && typeof rawRd === 'object' ? fbDecodeKeys(rawRd) : rawRd;
@@ -14261,7 +14735,7 @@ async function fbCloudPullInner(manual) {
       return;
     }
     const expectedProf = P.isFriendsApp ? getMySlug() : P.theme;
-    if (rd.profile && rd.profile !== expectedProf) { CL.fbSyncing = false; return; }
+    if (!P.isFriendsApp && rd.profile && rd.profile !== expectedProf) { CL.fbSyncing = false; return; }
     CL.fbCount = Array.isArray(rd.ss) ? rd.ss.length : 0;
     const mRes = applyMergedRemote(rd, 'Firebase');
     let syncOk = true;
@@ -14533,7 +15007,8 @@ function vDados() {
   if (P.isFriendsApp) {
     const fp = getFriendProfile() || { name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm' };
     const hasPin = !!((D.p && D.p.pin) || fp.pin);
-    return `<div class="c c-hi col">
+    return `${vFirebaseAuthCard()}
+    <div class="c c-hi col">
       <div class="row-between">
         <b class="t-acc">👤 O Teu Perfil</b>
         <span class="chip ${hasPin ? 'chip-ok' : 'chip-warn'}">${hasPin ? '🔐 PIN ativo' : '⚠️ Sem PIN'}</span>
@@ -14613,7 +15088,8 @@ function vDados() {
     ${vUpdateCard()}`;
   }
 
-  return `<div class="c c-hi col">
+  return `${vFirebaseAuthCard()}
+  <div class="c c-hi col">
     <b class="t-gold">⚔️ Arena de Casal (Ligação João &amp; Midina)</b>
     <p class="t-xs t-dim">Usa exatamente o mesmo link do Firebase e a mesma sala nos dois telemóveis.</p>
     <input id="duoUrl" class="i i-sm" placeholder="https://gym-rpg-casal-6f1d8-default-rtdb.europe-west1.firebasedatabase.app" value="${esc(DUO.url)}">
@@ -15060,9 +15536,17 @@ async function adminExecRemoveFriend(slug, name, coupleRoom) {
       }
     });
 
-    patchBody[`meta/removed/${slug}`] = { name: name || slug, ts: revTs };
+    const fUid = (LEAGUE.players && LEAGUE.players[slug] && LEAGUE.players[slug].uid) || '';
+    patchBody[`meta/removed/${slug}`] = { name: name || slug, ...(fUid ? { uid: fUid } : {}), ts: revTs };
+    if (fUid) {
+      patchBody[`members/${fUid}`] = null;
+      patchBody[`meta/removedByUid/${fUid}`] = { name: name || slug, slug, ts: revTs };
+    }
     patchBody['meta/rev'] = revTs;
-    if (delBk) patchBody[`backups/${slug}`] = null;
+    if (delBk) {
+      patchBody[`backups/${slug}`] = null;
+      if (fUid) patchBody[`backups/${fUid}`] = null;
+    }
 
     const pr = await fetch(`${base}.json`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patchBody)
@@ -15099,7 +15583,10 @@ async function adminRestoreFriend(slug) {
   if (!fbUrl) return;
   const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
   try {
+    const remInfo = LEAGUE.removed && LEAGUE.removed[slug];
+    const remUid = remInfo && remInfo.uid ? String(remInfo.uid) : '';
     await fetch(`${base}/meta/removed/${encodeURIComponent(slug)}.json`, { method: 'DELETE' });
+    if (remUid) await fetch(`${base}/meta/removedByUid/${encodeURIComponent(remUid)}.json`, { method: 'DELETE' }).catch(() => {});
     bumpRoomRev(base);
     if (LEAGUE.removed) delete LEAGUE.removed[slug];
     saveLeagueCache();
@@ -15175,7 +15662,7 @@ function getAdminAllPlayers() {
   Object.entries(LEAGUE.players || {}).forEach(([slug, p]) => {
     if (!slug || !p || !p.name) return;
     map[slug] = {
-      slug, name: p.name, gender: p.gender === 'f' ? 'f' : 'm',
+      slug, uid: p.uid || '', name: p.name, gender: p.gender === 'f' ? 'f' : 'm',
       lv: +p.lv || 1, appVer: p.appVer || '—',
       ts: +p.ts || 0, totTr: p.totTr != null ? +p.totTr : null,
       pushOn: !!p.pushOn, coupleRoom: p.coupleRoom || '', coupleLabel: p.coupleLabel || ''
@@ -15399,10 +15886,14 @@ async function adminDownloadBackup(slug, name) {
   if (!fbUrl) return toast('Firebase não configurado.');
   toast(`💾 A descarregar backup de ${name}...`);
   try {
-    const url = (slug === 'joao' || slug === 'midina')
-      ? `${fbUrl}/rooms/${encodeURIComponent(DUO.room || 'joao-midina')}/backups/${encodeURIComponent(slug)}.json`
-      : `${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}.json`;
-    const raw = await fbJson(url);
+    const pUid = (LEAGUE.players && LEAGUE.players[slug] && LEAGUE.players[slug].uid) || '';
+    let raw = null;
+    if (slug === 'joao' || slug === 'midina') {
+      raw = await fbJson(`${fbUrl}/rooms/${encodeURIComponent(DUO.room || 'joao-midina')}/backups/${encodeURIComponent(slug)}.json`);
+    } else {
+      if (pUid) raw = await fbJson(`${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(pUid)}.json`);
+      if (!raw) raw = await fbJson(`${fbUrl}/rooms/${LEAGUE_ROOM}/backups/${encodeURIComponent(slug)}.json`);
+    }
     if (!raw || typeof raw !== 'object') return toast(`Sem backup encontrado na nuvem para ${name}.`);
     const decoded = fbDecodeKeys(raw);
     const txt = JSON.stringify(decoded, null, 1);
@@ -15492,6 +15983,7 @@ function vAdminLeagueMgr() {
               <div class="row" style="gap:5px">
                 <b class="t-xs trunc">${p.gender === 'f' ? '♀️' : '♂️'} ${esc(p.name)}</b>
                 <span class="adm-ver-pill ${isCurVer ? 'ok' : 'old'}">${esc(p.appVer)}</span>
+                <span class="t-xxs" title="${p.uid ? 'Conta Segura Firebase ligada (' + esc(p.uid) + ')' : 'Ainda sem login Firebase Auth'}">${p.uid ? '🔒' : '🔓'}</span>
                 <span class="t-xxs" title="${p.pushOn ? 'Push ativo' : 'Push inativo ou por reportar'}">${p.pushOn ? '🔔' : '🔕'}</span>
               </div>
               <div class="t-xxs t-dim num trunc">Nv ${p.lv}${p.totTr != null ? ` · ${p.totTr} tr` : ''} · sync ${fmtAgo(p.ts)}${p.coupleLabel ? ` · 💞 ${esc(p.coupleLabel)}` : ''}</div>
@@ -15841,9 +16333,11 @@ function boot() {
     rvChk();
     chkMonthlyWrap();
     setTimeout(chkUpdateNotice, 450);
-    cloudInit();
-    duoPoll(true);
-    leaguePoll(true);
+    fbAuthRefresh(false).finally(() => {
+      cloudInit();
+      duoPoll(true);
+      leaguePoll(true);
+    });
     initPush();
     setTimeout(preloadKeyMedia, 500);
     setTimeout(checkPendingRacePushes, 3000);
