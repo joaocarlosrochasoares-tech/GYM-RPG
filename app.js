@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v10.0 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v10.1 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -31,7 +31,7 @@ function getActivePalette() {
   const id = getSavedPaletteId() || getDefaultPaletteId();
   return APP_PALETTES.find(x => x.id === id) || APP_PALETTES[0];
 }
-function applyPalette(id, persist) {
+function applyPalette(id, persist, refreshCanvas) {
   const pal = APP_PALETTES.find(x => x.id === id) || getActivePalette();
   if (persist) {
     try { localStorage.setItem(PALETTE_KEY, pal.id); } catch (e) {}
@@ -43,12 +43,14 @@ function applyPalette(id, persist) {
   P.accentRgb = pal.rgb;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', pal.bg2);
-  if (typeof BG !== 'undefined' && BG) { BG.gradKey = ''; if (typeof drawStaticAppBg === 'function') drawStaticAppBg(); }
-  if (typeof HA !== 'undefined' && HA) { HA.pts = []; HA.baseKey = ''; }
+  if (refreshCanvas) {
+    try { if (BG) { BG.gradKey = ''; drawStaticAppBg(); } } catch (e) {}
+    try { if (HA) { HA.pts = []; HA.baseKey = ''; } } catch (e) {}
+  }
   return pal;
 }
 function pickPalette(id) {
-  const pal = applyPalette(id, true);
+  const pal = applyPalette(id, true, true);
   toast(`🎨 Paleta ativada: ${pal.name}`);
   R();
 }
@@ -86,7 +88,7 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v10.0';
+const APP_VER = 'v10.1';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
@@ -4728,7 +4730,7 @@ async function generateAndShareCard(opts) {
   // Avatar à esquerda + Info à direita
   const avX = 54, avY = 112, avW = 240, avH = 340;
   drawRoundRect(ctx, avX, avY, avW, avH, 20);
-  ctx.fillStyle = isMid ? '#0d1b2a' : '#14251d';
+  ctx.fillStyle = '#0b1019';
   ctx.fill();
   const avImg = await loadShareImage(asrc('frente', opts.lv || 1));
   if (avImg) {
@@ -11819,7 +11821,7 @@ let obState = { name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '', tpl:
 function obPickGender(g) {
   obState.gender = g === 'f' ? 'f' : 'm';
   if (P.applyFriendProfile) P.applyFriendProfile({ name: obState.name || 'Atleta', gender: obState.gender });
-  applyPalette(getActivePalette().id, false);
+  applyPalette(getActivePalette().id, false, true);
   R();
 }
 
@@ -11894,7 +11896,7 @@ async function obSubmit(forceRecover) {
   const prof = { name, gender: recGender === 'f' ? 'f' : 'm', slug, pin: finalPin, onboarded: true };
   localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
   if (P.applyFriendProfile) P.applyFriendProfile(prof);
-  applyPalette(getActivePalette().id, false);
+  applyPalette(getActivePalette().id, false, true);
   Object.keys(VU).forEach(k => delete VU[k]);
   VBAD.clear();
   HA.pts = []; HA.baseKey = ''; BG.gradKey = '';
@@ -12032,7 +12034,7 @@ function friendSaveProfile() {
   const prof = { name, gender, slug, pin: finalPin, onboarded: true };
   localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
   if (P.applyFriendProfile) P.applyFriendProfile(prof);
-  applyPalette(getActivePalette().id, false);
+  applyPalette(getActivePalette().id, false, true);
   Object.keys(VU).forEach(k => delete VU[k]);
   VBAD.clear();
   HA.pts = []; HA.baseKey = ''; BG.gradKey = '';
