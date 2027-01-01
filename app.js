@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.3.2 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.3.3 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -121,41 +121,62 @@ const INVITE_CODE_KEY = 'gymrpg_league_invite_code';
 let _inviteFromLink = false;
 let _fbaShowManualCode = false;
 
+function getCookieInviteCode() {
+  try {
+    const m = String(document.cookie || '').match(/(?:^|;\s*)gymrpg_inv=([^;]+)/);
+    return m ? decodeURIComponent(m[1]).trim().toUpperCase() : '';
+  } catch (e) { return ''; }
+}
+
 function getSavedInviteCode() {
-  try { return String(localStorage.getItem(INVITE_CODE_KEY) || '').trim().toUpperCase(); }
-  catch (e) { return ''; }
+  let c = '';
+  try { c = String(localStorage.getItem(INVITE_CODE_KEY) || '').trim().toUpperCase(); } catch (e) {}
+  if (!c) { try { c = String(sessionStorage.getItem(INVITE_CODE_KEY) || '').trim().toUpperCase(); } catch (e) {} }
+  if (!c) c = getCookieInviteCode();
+  return /^[A-Z0-9_-]{3,32}$/.test(c) ? c : '';
 }
 
 function saveInviteCode(code) {
   const c = String(code || '').trim().toUpperCase();
-  if (!c) return '';
+  if (!/^[A-Z0-9_-]{3,32}$/.test(c)) return '';
   try { localStorage.setItem(INVITE_CODE_KEY, c); } catch (e) {}
+  try { sessionStorage.setItem(INVITE_CODE_KEY, c); } catch (e) {}
+  try { document.cookie = 'gymrpg_inv=' + encodeURIComponent(c) + '; path=/; max-age=604800; SameSite=Lax'; } catch (e) {}
   return c;
+}
+
+function cleanInviteCodeFromUrl() {
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    const hadQ = sp.has('c') || sp.has('code') || sp.has('convite');
+    const hadH = !!(location.hash && /(?:^|[#&?])(?:c|code|convite)=/i.test(location.hash));
+    if (!hadQ && !hadH) return;
+    if (hadQ) { sp.delete('c'); sp.delete('code'); sp.delete('convite'); }
+    const qs = sp.toString();
+    const cleanHash = hadH ? '' : (location.hash || '');
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + cleanHash);
+  } catch (e) {}
+}
+
+function extractInviteCodeFromStr(str) {
+  if (!str) return '';
+  try {
+    const m = String(str).match(/[?&#](?:c|code|convite)=([A-Za-z0-9_-]{3,32})/i);
+    if (m && m[1]) return decodeURIComponent(m[1]).trim().toUpperCase();
+  } catch (e) {}
+  return '';
 }
 
 function captureInviteCodeFromUrl() {
   try {
     const sp = new URLSearchParams(location.search || '');
     let raw = sp.get('c') || sp.get('code') || sp.get('convite') || '';
-    let fromHash = false;
-    if (!raw && location.hash) {
-      const m = location.hash.match(/(?:^|[#&?])(?:c|code|convite)=([^&]+)/i);
-      if (m) { raw = decodeURIComponent(m[1]); fromHash = true; }
-    }
+    if (!raw) raw = extractInviteCodeFromStr(location.href);
+    if (!raw && document.referrer) raw = extractInviteCodeFromStr(document.referrer);
     const clean = String(raw || '').trim().toUpperCase();
     if (/^[A-Z0-9_-]{3,32}$/.test(clean)) {
       saveInviteCode(clean);
       _inviteFromLink = true;
-      try {
-        if (!fromHash) {
-          sp.delete('c'); sp.delete('code'); sp.delete('convite');
-          const qs = sp.toString();
-          const cleanUrl = location.pathname + (qs ? '?' + qs : '') + (location.hash || '');
-          history.replaceState(null, '', cleanUrl);
-        } else {
-          history.replaceState(null, '', location.pathname + (location.search || ''));
-        }
-      } catch (e) {}
       return clean;
     }
   } catch (e) {}
@@ -164,6 +185,8 @@ function captureInviteCodeFromUrl() {
 captureInviteCodeFromUrl();
 
 function getEffectiveInviteCode() {
+  const urlCode = captureInviteCodeFromUrl();
+  if (urlCode) return urlCode;
   const lgCode = (typeof LEAGUE !== 'undefined' && LEAGUE && LEAGUE.inviteCode) ? String(LEAGUE.inviteCode).trim().toUpperCase() : '';
   return lgCode || getSavedInviteCode() || '';
 }
@@ -283,16 +306,18 @@ async function fbCheckOrJoinLeague(inviteCode) {
       if (existing && typeof existing === 'object') {
         FBA.memberOk = true;
         saveFbAuth();
+        cleanInviteCodeFromUrl();
         return { ok: true };
       }
     }
   } catch (e) {}
 
-  const cleanCode = String(inviteCode || '').trim().toUpperCase();
-  if (!cleanCode) return { ok: false, needsCode: true, err: 'Introduz o Código da Liga (pede ao João no WhatsApp).' };
+  const cleanCode = String(inviteCode || captureInviteCodeFromUrl() || getEffectiveInviteCode() || '').trim().toUpperCase();
+  if (!cleanCode) return { ok: false, needsCode: true, err: 'Abre pelo link mágico de convite ou introduz o Código da Liga.' };
 
-  const slug = getMySlug();
-  const meName = (typeof DUO !== 'undefined' && DUO.me) || (obState && obState.name) || P.defaultName;
+  const obN = (typeof obState !== 'undefined' && obState && obState.name) ? String(obState.name).trim() : '';
+  const meName = obN || (typeof DUO !== 'undefined' && DUO.me) || P.defaultName;
+  const slug = obN ? slugify(obN) : getMySlug();
   try {
     const putR = await fetch(memUrl, {
       method: 'PUT',
@@ -303,6 +328,7 @@ async function fbCheckOrJoinLeague(inviteCode) {
       FBA.memberOk = true;
       saveInviteCode(cleanCode);
       saveFbAuth();
+      cleanInviteCodeFromUrl();
       return { ok: true };
     }
     return { ok: false, badCode: true, err: '❌ Código da Liga incorreto (ou acesso bloqueado pelo Admin).' };
@@ -534,16 +560,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.3.2';
+const APP_VER = 'v11.3.3';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Link Mágico de Convite & Conta Protegida (v11.3.2)',
+  title: 'Data de Nascimento no Registo & Link Mágico Blindado (v11.3.3)',
   items: [
-    '🎟️ Link Mágico de Convite: quem entra pelo link enviado no WhatsApp já tem o acesso à Liga validado automaticamente — sem precisar de escrever nenhum código.',
-    '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor e backups privados isolados por jogador.',
-    '🔄 Recuperação Simples noutro Telemóvel: basta entrar com Email e Palavra-passe para restaurar todos os teus treinos e perfil.',
-    { scope: 'owner', text: '🛡️ Admin: gestão do Link Mágico de Convite (copiar/partilhar em 1 toque) e Radar com estado 🔒/🔓 de cada atleta.' }
+    '🎂 Data de Nascimento no Registo: novos jogadores definem logo a sua data de nascimento no passo 2 (eliminando a idade padrão de 28 anos) e podem editá-la também em ⚙️ Dados.',
+    '🎟️ Link Mágico 100% Automático: o convite mantém-se intacto ao abrir pelo WhatsApp → Chrome/Safari e valida automaticamente a entrada na Liga sem pedir nenhum código.',
+    '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor e backups privados isolados por jogador.'
   ]
 };
 
@@ -4016,6 +4041,7 @@ function sp() {
   const k0 = getLatestWeight();
   if (kg !== k0) freezeWeightsBeforeEdit();
   D.p = Object.assign({}, D.p, { kg, cm, dob });
+  if (dob) delete D.p.age;
   if (kg !== k0) wSet(td(), kg);
   save(); pe = 0; R(); toast('Perfil guardado');
 }
@@ -13664,7 +13690,7 @@ function vLeague() {
 /* ===== ONBOARDING SOLO LEVELING (3 PASSOS) PARA AMIGOS ===== */
 let obState = {
   step: 1, authTab: 'new', email: '', pass: '', inviteCode: getSavedInviteCode(), showManualCode: false,
-  name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
+  name: '', gender: 'm', kg: '', cm: '', dob: '', pin: '', recPin: '',
   wkGoal: 3, tpl: 'ppl', planMode: 'tpl', customPlan: null, customLabel: '',
   checking: false, existing: null
 };
@@ -13684,7 +13710,7 @@ async function obLoginRecover() {
   obState.checking = true; R();
   try {
     await fbAuthRequest('accounts:signInWithPassword', email, pass);
-    const mRes = await fbCheckOrJoinLeague(obState.inviteCode);
+    const mRes = await fbCheckOrJoinLeague(obState.inviteCode || captureInviteCodeFromUrl() || getEffectiveInviteCode());
     if (!mRes.ok && mRes.needsCode) {
       obState.checking = false;
       toast('🔑 Conta validada! Se ainda não estavas na Liga, coloca o Código da Liga abaixo.');
@@ -13739,7 +13765,8 @@ function adminStartOnboardingPreview() {
   _adminPrevPal = getActivePalette().id;
   _adminPreviewOb = true;
   obState = {
-    step: 1, name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '',
+    step: 1, authTab: 'new', email: '', pass: '', inviteCode: getEffectiveInviteCode(), showManualCode: false,
+    name: '', gender: 'm', kg: '', cm: '', dob: '', pin: '', recPin: '',
     wkGoal: 3, tpl: 'ppl', planMode: 'tpl', customPlan: null, customLabel: '',
     checking: false, existing: null
   };
@@ -13801,7 +13828,7 @@ async function obNextStep() {
     if (slug === 'joao' || slug === 'midina') {
       return toast(`O nome "${name}" já está reservado na Liga — acrescenta o apelido (ex.: ${name} S.).`);
     }
-    if (!_adminPreviewOb && !obState.existing) {
+    if (!_adminPreviewOb && !obState.existing && isFbAuthed()) {
       obState.checking = true; R();
       try {
         const ctrl = new AbortController();
@@ -13837,17 +13864,24 @@ async function obNextStep() {
   if (obState.step === 2) {
     const kg = pn($('#obKg')?.value ?? obState.kg ?? '');
     let cm = pn($('#obCm')?.value ?? obState.cm ?? '');
+    const dob = ($('#obDob')?.value ?? obState.dob ?? '').trim();
     const email = ($('#obEmail')?.value ?? obState.email ?? '').trim();
     const pass = $('#obPass')?.value ?? obState.pass ?? '';
-    const invCode = ($('#obInvite')?.value ?? obState.inviteCode ?? getEffectiveInviteCode() ?? '').trim().toUpperCase();
+    const invCode = (($('#obInvite')?.value || obState.inviteCode || captureInviteCodeFromUrl() || getEffectiveInviteCode() || '')).trim().toUpperCase();
     if (cm && cm < 3) cm *= 100;
     obState.kg = kg ? String(kg) : '';
     obState.cm = cm ? String(cm) : '';
+    obState.dob = dob;
     obState.email = email;
     obState.pass = pass;
     obState.inviteCode = invCode;
     if (!(kg >= 30 && kg <= 300) || !(cm >= 100 && cm <= 250)) {
       return toast('Indica o teu peso (30–300 kg) e altura (100–250 cm).');
+    }
+    const curYr = new Date().getFullYear();
+    const dobYr = /^\d{4}-\d{2}-\d{2}$/.test(dob) ? +dob.slice(0, 4) : 0;
+    if (!(dobYr >= 1925 && dobYr <= curYr - 10)) {
+      return toast('🎂 Indica a tua data de nascimento.');
     }
     if (!_adminPreviewOb && !isFbAuthed()) {
       if (!email || !email.includes('@')) return toast('📧 Indica um email válido para proteger a tua conta.');
@@ -13910,7 +13944,7 @@ async function obSubmit(forceRecover) {
         obState.checking = true; R();
         await fbAuthRequest('accounts:signUp', obState.email, obState.pass);
       }
-      const mRes = await fbCheckOrJoinLeague(obState.inviteCode || getEffectiveInviteCode());
+      const mRes = await fbCheckOrJoinLeague(obState.inviteCode || captureInviteCodeFromUrl() || getEffectiveInviteCode());
       obState.checking = false;
       if (!mRes.ok) {
         if (mRes.badCode || mRes.needsCode) obState.showManualCode = true;
@@ -13943,10 +13977,11 @@ async function obSubmit(forceRecover) {
     if (finalPin && !D.p.pin) D.p.pin = finalPin;
   } else {
     D.p = Object.assign({}, P.defaultProfile, {
-      kg, cm, gender: prof.gender, pin: finalPin,
+      kg, cm, dob: obState.dob || '', gender: prof.gender, pin: finalPin,
       wkGoal: Math.min(6, Math.max(2, +obState.wkGoal || 3)),
       v81XpOff: 0
     });
+    delete D.p.age;
     D.awake = {};
     D.wh = [{ d: td(), kg: Math.round(kg * 10) / 10, _ts: Date.now() }];
     if (obState.planMode === 'custom' && Array.isArray(obState.customPlan) && obState.customPlan.length) {
@@ -14114,6 +14149,10 @@ function vOnboarding() {
         </label>
       </div>
 
+      <label class="t-xs t-dim">🎂 Data de nascimento
+        <input id="obDob" type="date" class="i mt1" max="${td()}" value="${esc(obState.dob || '')}" oninput="obState.dob=this.value">
+      </label>
+
       ${!isFbAuthed() ? `<label class="t-xs t-dim">📧 Email (para guardar e recuperar a tua conta)
         <input id="obEmail" class="i mt1" type="email" autocomplete="email" placeholder="o.teu@email.com" value="${esc(obState.email)}" oninput="obState.email=this.value">
       </label>
@@ -14124,12 +14163,9 @@ function vOnboarding() {
         const effC = (obState.inviteCode || getEffectiveInviteCode() || '').trim().toUpperCase();
         if (effC && !obState.showManualCode) {
           obState.inviteCode = effC;
-          return `<div class="subbox row-between t-xs" style="border-color:var(--border-hi)">
-            <span class="t-acc fw-b">🎟️ Convite da Liga detetado automaticamente!</span>
-            <button type="button" class="g btn-xs" style="padding:2px 8px" onclick="obState.showManualCode=true;R()">Alterar</button>
-          </div>`;
+          return `<div class="subbox t-xs t-acc fw-b" style="border-color:var(--border-hi)">🎟️ Convite da Liga ativo pelo link — não precisas de escrever código!</div>`;
         }
-        return `<label class="t-xs t-dim">🔑 Código da Liga (automático pelo link de convite)
+        return `<label class="t-xs t-dim">🔑 Código da Liga (ou entra pelo link de convite)
           <input id="obInvite" class="i mt1" placeholder="Pede o link de convite ao João" autocapitalize="characters" value="${esc(obState.inviteCode)}" oninput="obState.inviteCode=this.value.toUpperCase()">
         </label>`;
       })() : ''}
@@ -14178,6 +14214,7 @@ function vOnboarding() {
 function friendSaveProfile() {
   const name = ($('#fpName')?.value || '').trim();
   const gender = $('#fpGender')?.value === 'f' ? 'f' : 'm';
+  const dob = ($('#fpDob')?.value || '').trim();
   const rawPin = String($('#fpPin')?.value || '').replace(/\D/g, '').slice(0, 4);
   if (!name || name.length < 2) return toast('Indica um nome válido.');
   if (rawPin && rawPin.length !== 4) return toast('🔐 O PIN tem de ter exatamente 4 dígitos.');
@@ -14203,6 +14240,7 @@ function friendSaveProfile() {
   DUO.me = name;
   localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
   D.p.gender = gender;
+  if (dob) { D.p.dob = dob; delete D.p.age; }
   if (finalPin) D.p.pin = finalPin;
   if (D.duo) D.duo.me = name;
   save();
@@ -15099,7 +15137,9 @@ function rz() {
   editIdx = -1; raceEditId = '';
   const keepDuo = (DUO && DUO.url) ? { url: DUO.url, room: DUO.room, me: DUO.me, ...(DUO.partnerName ? { partnerName: DUO.partnerName } : {}) } : undefined;
   const keepPlans = D.plans ? D.plans : undefined;
-  D = { p: Object.assign({}, P.defaultProfile, { v81XpOff: 0 }, P.isFriendsApp ? { gender: P.isMidina ? 'f' : 'm' } : {}), ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, awake: {}, ts: Date.now(), ...(keepPlans ? { plans: keepPlans } : {}), ...(keepDuo ? { duo: keepDuo } : {}) };
+  const keepDob = (D.p && D.p.dob) || '';
+  D = { p: Object.assign({}, P.defaultProfile, { v81XpOff: 0 }, P.isFriendsApp ? { gender: P.isMidina ? 'f' : 'm', dob: keepDob } : {}), ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, awake: {}, ts: Date.now(), ...(keepPlans ? { plans: keepPlans } : {}), ...(keepDuo ? { duo: keepDuo } : {}) };
+  if (P.isFriendsApp) delete D.p.age;
   save();
   flushCloudNow();
   duoPushWorkout(null, null, S());
@@ -15122,11 +15162,12 @@ function vDados() {
   if (P.isFriendsApp) {
     const fp = getFriendProfile() || { name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm' };
     const hasPin = !!((D.p && D.p.pin) || fp.pin);
+    const authed = isFbAuthed();
     return `${vFirebaseAuthCard()}
     <div class="c c-hi col">
       <div class="row-between">
         <b class="t-acc">👤 O Teu Perfil</b>
-        <span class="chip ${hasPin ? 'chip-ok' : 'chip-warn'}">${hasPin ? '🔐 PIN ativo' : '⚠️ Sem PIN'}</span>
+        <span class="chip ${authed || hasPin ? 'chip-ok' : 'chip-warn'}">${authed ? '🔒 Conta Segura' : hasPin ? '🔐 PIN ativo' : '⚠️ Por proteger'}</span>
       </div>
       <div class="g2">
         <label class="t-xxs t-dim">Nome<input id="fpName" class="i i-sm mt1" value="${esc(fp.name || DUO.me)}"></label>
@@ -15137,9 +15178,12 @@ function vDados() {
           </select>
         </label>
       </div>
-      <label class="t-xxs t-dim">🔐 PIN de 4 dígitos ${hasPin ? '(alterar opcional)' : '(recomendado — protege a tua conta)'}
-        <input id="fpPin" class="i i-sm mt1" type="password" inputmode="numeric" maxlength="4" placeholder="${hasPin ? '•••• (já definido)' : 'Define 4 números (ex: 1234)'}" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)">
+      <label class="t-xxs t-dim">🎂 Data de nascimento
+        <input id="fpDob" type="date" class="i i-sm mt1" max="${td()}" value="${esc((D.p && D.p.dob) || '')}">
       </label>
+      ${!authed ? `<label class="t-xxs t-dim">🔐 PIN de 4 dígitos ${hasPin ? '(alterar opcional)' : '(recomendado — protege a tua conta)'}
+        <input id="fpPin" class="i i-sm mt1" type="password" inputmode="numeric" maxlength="4" placeholder="${hasPin ? '•••• (já definido)' : 'Define 4 números (ex: 1234)'}" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4)">
+      </label>` : ''}
       <button class="b btn-sm btn-full" onclick="friendSaveProfile()">💾 Guardar Perfil</button>
     </div>
 
@@ -16506,7 +16550,19 @@ function boot() {
     rvChk();
     chkMonthlyWrap();
     setTimeout(chkUpdateNotice, 450);
-    fbAuthRefresh(false).finally(() => {
+    fbAuthRefresh(false).then(async () => {
+      if (isFbAuthed() && P.isFriendsApp) {
+        if (FBA.memberOk) {
+          cleanInviteCodeFromUrl();
+        } else {
+          const autoInv = captureInviteCodeFromUrl() || getEffectiveInviteCode();
+          if (autoInv) {
+            const mRes = await fbCheckOrJoinLeague(autoInv);
+            if (mRes && mRes.ok) R();
+          }
+        }
+      }
+    }).finally(() => {
       cloudInit();
       duoPoll(true);
       leaguePoll(true);
