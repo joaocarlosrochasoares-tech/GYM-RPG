@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.3 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
+   GYM RPG v11.4 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
    Fundo Obsidiana neutro · 5 Paletas controladas por [data-palette]
    ========================================================================== */
 
@@ -4513,4 +4513,108 @@ details.c summary::-webkit-details-marker { display: none; }
   color: var(--gold);
   background: rgba(255, 209, 102, 0.14);
   border: 1px solid rgba(255, 209, 102, 0.48);
+}
+
+/* ===== v11.4: FRAQUEZA BOSS, CARTAS TÁTICAS, RED GATES, FÚRIA & NOTAS NO FEED ===== */
+.ar-weak-card {
+  border-color: rgba(192, 132, 252, 0.45);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.12), var(--bg-surface));
+  padding: 11px 13px;
+}
+
+.tug-cards-bar {
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.tug-card-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 209, 102, 0.36);
+  background: rgba(255, 209, 102, 0.07);
+  color: var(--text);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+}
+
+.tug-card-btn:hover {
+  border-color: var(--gold);
+  background: rgba(255, 209, 102, 0.14);
+}
+
+.tug-card-btn:active { transform: scale(0.97); }
+
+.tug-card-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hi);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-soft);
+}
+
+.tug-card-pill.peer {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+  color: #bae6fd;
+}
+
+.guild-fury-on {
+  border-color: rgba(255, 209, 102, 0.65) !important;
+  background: linear-gradient(135deg, rgba(255, 159, 28, 0.16), var(--bg-surface)) !important;
+  box-shadow: 0 0 18px rgba(255, 159, 28, 0.18);
+}
+
+.red-gate-card {
+  border-color: rgba(255, 66, 94, 0.62) !important;
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.16), var(--bg-surface)) !important;
+  box-shadow: 0 0 20px rgba(255, 66, 94, 0.18);
+}
+
+.red-gate-card.rg-done {
+  border-color: var(--border-hi) !important;
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.14), var(--bg-surface)) !important;
+  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.16);
+}
+
+.duel-mode-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+}
+
+.feed-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding-left: 8px;
+  border-left: 2px solid rgba(var(--accent-rgb), 0.35);
+}
+
+.feed-note-line {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-dim);
+  word-break: break-word;
+}
+
+.feed-note-line b {
+  color: var(--text);
 }

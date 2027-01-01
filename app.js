@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v11.3.3 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.4 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -560,15 +560,17 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v11.3.3';
+const APP_VER = 'v11.4';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Data de Nascimento no Registo & Link Mágico Blindado (v11.3.3)',
+  title: 'Super Atualização das Arenas: Tática, Red Gates & Social (v11.4)',
   items: [
-    '🎂 Data de Nascimento no Registo: novos jogadores definem logo a sua data de nascimento no passo 2 (eliminando a idade padrão de 28 anos) e podem editá-la também em ⚙️ Dados.',
-    '🎟️ Link Mágico 100% Automático: o convite mantém-se intacto ao abrir pelo WhatsApp → Chrome/Safari e valida automaticamente a entrada na Liga sem pedir nenhum código.',
-    '🔐 Conta Segura (Email + Palavra-passe): sessão permanente com autenticação real no servidor e backups privados isolados por jogador.'
+    '⚔️ Arena de Casal Renovada: organizada em 3 sub-abas (🐉 Boss · ⚡ Duelo & Aposta · 🏆 Troféus & Feed), com Fraqueza Semanal do Boss, Boost ao Vivo real (+5% dano no treino em curso), Cartas Táticas no Cabo de Guerra (🔥 All-In / 🛡️ Muralha) e Troféu com Golpe Final (+50 XP) & MVP.',
+    '🔴 Portais Relâmpago (Red Gates 48h) & Fúria da Guilda: eventos coletivos de fim de semana que disparam um ataque bónus no Mega-Boss (+150 XP) e combo diário (+15% dano quando 3+ atletas treinam no mesmo dia).',
+    '🥊 Duelos 1v1 com Modalidade & Aposta de XP: desafia amigos em Esforço, Corrida (km) ou Treinos e coloca 0, 50 ou 100 XP em jogo.',
+    '📰 Jornal Semanal & Tabela de Temporada: resumo automático da semana anterior partilhável no WhatsApp e ranking acumulado por Trimestre/Ano.',
+    '💬 Notas Rápidas no Feed: deixa comentários curtos (1 linha) nos treinos do teu parceiro e dos teus amigos.'
   ]
 };
 
@@ -634,7 +636,7 @@ const fase = lv => RK2.indexOf(stg(lv)) + 1;
 let IM = {};
 try { IM = JSON.parse(localStorage.getItem(P.imgKey) || '{}'); } catch (e) {}
 
-let D = { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 }, awake: {} };
+let D = { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, rgClaims: {}, duelRec: { w: 0, l: 0, t: 0 }, awake: {} };
 try { D = Object.assign(D, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(D.races)) D.races = [];
 if (!Array.isArray(D.racesDel)) D.racesDel = [];
@@ -643,6 +645,7 @@ if (!D.whDel || typeof D.whDel !== 'object') D.whDel = {};
 if (!D.mch || typeof D.mch !== 'object') D.mch = {};
 if (!D.mbTitles || typeof D.mbTitles !== 'object') D.mbTitles = {};
 if (!D.duelClaims || typeof D.duelClaims !== 'object') D.duelClaims = {};
+if (!D.rgClaims || typeof D.rgClaims !== 'object') D.rgClaims = {};
 if (!D.duelRec || typeof D.duelRec !== 'object') D.duelRec = { w: 0, l: 0, t: 0 };
 if (!D.exTypes || typeof D.exTypes !== 'object') D.exTypes = {};
 if (!D.exNotes || typeof D.exNotes !== 'object') D.exNotes = {};
@@ -674,6 +677,8 @@ let V = 'h';          // 'h' Herói | 't' Treino | 'a' Arena | 'p' Progresso | '
 let subT = 'log';     // 'log' Registar | 'hist' Histórico
 let subP = 'ev';      // 'ev' Evolução | 'res' Resumo | 'pv' Provas | 'ach' Conquistas
 let subA = 'trophy';  // 'trophy' Troféus | 'feed' Atividade
+let coupleSub = 'boss'; // 'boss' | 'duel' | 'hall'
+let lgSeasonScope = 'q'; // 'q' Trimestre | 'y' Ano
 let arenaTab = P.isFriendsApp ? 'league' : 'couple'; // 'couple' | 'league'
 let lgSub = 'rank';   // 'raid' | 'rank' | 'feed'
 let lgPeriod = 'wk';  // 'wk' | 'prev' | 'mo'
@@ -4580,7 +4585,7 @@ function vLog() {
   if (!isEditing) {
     h += `<button type="button" class="g btn-sm btn-full" onclick="openClassModal()">🧘 Registar Aula / Desporto (Pilates, Yoga, Body Pump, Padel...)</button>`;
   }
-  h += `${dlCard()}
+  h += `${typeof renderMyLiveBoostBanner === 'function' ? renderMyLiveBoostBanner() : ''}${dlCard()}
   <label class="c row-between t-xs t-dim">
     <span class="shrink0">📅 Data do treino</span>
     <input type="date" class="i i-sm" style="max-width:170px" id="dt" value="${getDayDate(day)}" oninput="dvByDay[day]=this.value;sd();pm0=pmul();upd()">
@@ -6250,16 +6255,21 @@ function getActiveDuelSnapshot(sObj) {
   const curWk = wkn(dnum(td()));
   const d = Object.values(LEAGUE.duels || {}).find(x => x && +x.wk === curWk && x.status === 'active' && (x.fromSlug === myS || x.toSlug === myS));
   if (!d) return null;
+  const mode = (d.mode && DUEL_MODES[d.mode]) ? d.mode : 'rel';
   const rivalSlug = d.fromSlug === myS ? d.toSlug : d.fromSlug;
   const rivalName = d.fromSlug === myS ? d.toName : d.fromName;
   const myLg = getMyLeagueStats(sObj || S());
-  const myRel = myLg.duel.rel;
   const p = (LEAGUE.players && LEAGUE.players[rivalSlug]) || {};
   const onWk = +p.wk === curWk;
-  const rvRel = onWk ? (p.wkDuelRel != null ? (+p.wkDuelRel || 0) : (+p.wkRel || 0)) : 0;
-  const tot = myRel + rvRel;
-  const pct = tot > 0 ? Math.min(92, Math.max(8, Math.round((myRel / tot) * 100))) : 50;
-  return { id: d.id, wk: curWk, rivalSlug, rivalName: rivalName || rivalSlug, myRel, rvRel, pct };
+  const myVal = mode === 'km' ? myLg.duel.km : mode === 'tr' ? myLg.duel.trades : myLg.duel.rel;
+  const rvVal = !onWk ? 0 : mode === 'km'
+    ? (p.wkDuelKm != null ? (+p.wkDuelKm || 0) : (+p.wkKm || 0))
+    : mode === 'tr'
+      ? (p.wkDuelTrades != null ? (+p.wkDuelTrades || 0) : (+p.wkTrades || 0))
+      : (p.wkDuelRel != null ? (+p.wkDuelRel || 0) : (+p.wkRel || 0));
+  const tot = myVal + rvVal;
+  const pct = tot > 0 ? Math.min(92, Math.max(8, Math.round((myVal / tot) * 100))) : 50;
+  return { id: d.id, wk: curWk, mode, stake: +d.stake || 0, rivalSlug, rivalName: rivalName || rivalSlug, myRel: myVal, rvRel: rvVal, pct };
 }
 
 function playVictoryFanfare(big) {
@@ -6549,7 +6559,7 @@ function shareLastVictoryCard() {
 function showVictoryModal(info) {
   const {
     kind, title, sub, stat1Lbl, stat1Val, stat1Cmp, xpGain, xpNote,
-    s0, s1, bossBefore, bossAfter, bossDmg, critDmg, comboDmg, duoRaceTriggered,
+    s0, s1, bossBefore, bossAfter, bossDmg, critDmg, comboDmg, boostDmg, boostFrom, weakDmg, weakInfo, duoRaceTriggered,
     tugBefore, tugAfter, mbBefore, mbAfter, duelBefore, duelAfter, muscUps,
     prs, nwAch, nwMch
   } = info;
@@ -6581,7 +6591,9 @@ function showVictoryModal(info) {
         </div>
       </div>
       ${critDmg > 0 ? `<div class="vic-combo-banner vic-crit-banner">💥 GOLPE CRÍTICO (PR)! +${fx(critDmg)} dano extra (+10%) no Boss!</div>` : ''}
-      ${comboDmg > 0 ? `<div class="vic-combo-banner">⚡ COMBO DE CASAL! +${fx(comboDmg)} dano crítico (+10%) por treinarem juntos!</div>` : ''}
+      ${comboDmg > 0 ? `<div class="vic-combo-banner">⚡ COMBO DE CASAL! +${fx(comboDmg)} dano crítico${weakInfo && weakInfo.id === 'combo' ? ' (+20% Fraqueza!)' : ' (+10%)'} por treinarem juntos!</div>` : ''}
+      ${boostDmg > 0 ? `<div class="vic-combo-banner" style="border-color:var(--accent);color:var(--accent-soft);background:rgba(var(--accent-rgb),0.14)">⚡ BOOST DE ${esc(boostFrom || 'PARCEIRO')}! +${fx(boostDmg)} dano (+5%) neste treino!</div>` : ''}
+      ${weakDmg > 0 && weakInfo ? `<div class="vic-combo-banner" style="border-color:#c084fc88;color:#e9d5ff;background:rgba(168,85,247,0.16)">🎯 FRAQUEZA DO BOSS (${weakInfo.ico} ${esc(weakInfo.short)})! +${fx(weakDmg)} dano extra!</div>` : ''}
       ${duoRaceTriggered ? `<div class="vic-combo-banner" style="border-color:rgba(244,114,182,0.55);color:#f9a8d4;background:rgba(244,114,182,0.14)">🔥 BÓNUS DUPLA EM PROVA! +500 dano extra no Boss!</div>` : ''}
       ${killedNow ? `<div class="vic-combo-banner" style="border-color:var(--accent);color:var(--accent);background:rgba(var(--accent-rgb),0.14)">💀 BOSS DERROTADO! Vai à Arena abrir o Baú Mistério!</div>` : ''}
     </div>`;
@@ -6944,6 +6956,7 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
     _evTs: (isEdit && oldS && oldS._evTs) ? oldS._evTs : nowTs
   };
   if (isEdit && oldS && oldS.comboDmg) ns.comboDmg = oldS.comboDmg;
+  if (isEdit && oldS && oldS.boostDmg) ns.boostDmg = oldS.boostDmg;
   D.ssDel = D.ssDel || {};
   if (isEdit && editIdx >= 0) {
     if (oldS && !oldS._id && (oldS.d !== dVal || oldS.day !== saveDay)) {
@@ -6960,11 +6973,25 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
   let s1 = S(), g = s1.sx.get(ns);
   if (!g) { save(); R(); return toast('Esse treino já estava registado.'); }
 
-  // Combo de Casal (+10% de dano extra no Boss se o parceiro treinou nas últimas 24h / hoje, só na semana atual)
-  let comboDmg = 0;
+  // Combo de Casal (+10%, ou +20% na fraqueza Combo Amplificado) + Boost ao Vivo (+5%)
+  const curWkNum = wkn(dnum(dVal));
+  const wkWeak = isCurWeek ? getBossWeakness(curWkNum) : null;
+  let comboDmg = 0, boostDmg = 0, boostFrom = '';
   if (!isEdit && isCurWeek && checkCoupleCombo(dVal)) {
-    comboDmg = Math.max(1, Math.round(g.x * 0.10));
+    const cRate = (wkWeak && wkWeak.id === 'combo') ? 0.20 : 0.10;
+    comboDmg = Math.max(1, Math.round(g.x * cRate));
     ns.comboDmg = comboDmg;
+  }
+  if (!isEdit && isCurWeek) {
+    const lb = getMyActiveLiveBoost();
+    if (lb) {
+      boostDmg = Math.max(1, Math.round(g.x * (+lb.pct || 0.05)));
+      boostFrom = lb.from || getPeerFallbackName();
+      ns.boostDmg = boostDmg;
+      consumeMyLiveBoost();
+    }
+  }
+  if (comboDmg > 0 || boostDmg > 0) {
     invS();
     s1 = S();
     g = s1.sx.get(ns);
@@ -6993,6 +7020,9 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
     nb(nw);
     R();
   } else {
+    if (bossBefore && bossAfter && bossBefore.hp > 0 && bossAfter.hp === 0) {
+      recordCoupleBossKill(bossAfter.myWk, DUO.me || P.defaultName);
+    }
     duoPushWorkout(ns, g, s1);
     if (awakened && hasCoupleRoom()) {
       sendPartnerPush('⚡ DESPERTAR DE FASE!', `🔥 ${DUO.me} despertou para a Fase ${fase(s1.lv)}/10 (${s1.t} · Nível ${s1.lv})!`);
@@ -7039,9 +7069,13 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
       xpNote: notes.join(' · '),
       s0, s1,
       bossBefore, bossAfter,
-      bossDmg: isCurWeek ? Math.round((g.x + (g.prCrit || 0) + comboDmg) * bm) : 0,
+      bossDmg: isCurWeek ? Math.round((g.x + (g.prCrit || 0) + comboDmg + boostDmg + calcSessionWeaknessBonus(ns, g, curWkNum)) * bm) : 0,
       critDmg,
       comboDmg: isCurWeek ? Math.round(comboDmg * bm) : 0,
+      boostDmg: isCurWeek ? Math.round(boostDmg * bm) : 0,
+      boostFrom,
+      weakDmg: isCurWeek ? Math.round(calcSessionWeaknessBonus(ns, g, curWkNum) * bm) : 0,
+      weakInfo: wkWeak,
       duoRaceTriggered: false,
       tugBefore, tugAfter,
       mbBefore, mbAfter,
@@ -7086,7 +7120,7 @@ function fin(opts) {
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const fmt = (e, z) => { const c = cd(e.n); return c ? c[2](z[0], z[1]) : `${fm(z[0])} kg × ${z[1]}`; };
 const csvT = () => 'data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n');
-const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, awake: D.awake || {}, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
+const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, rgClaims: D.rgClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, awake: D.awake || {}, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
 
 function dlf(n, t, m) {
   try {
@@ -7394,6 +7428,9 @@ function finalizeCompletedRace(rObj, s0, bossBefore, wasAlreadyCompleted, preSna
     ? `🏅 ${DUO.me} completou a prova oficial "${rObj.name}" (${fm(rObj.km)} km em ${fmtRaceTime(rObj.sec)} · ${fmtPace(rObj.km, rObj.sec)}) e desferiu −${fx(totalBossHit)} HP no Boss!${rInfo && rInfo.isNewPR ? ' 👑 PR OFICIAL!' : ''}${duoRaceTriggered ? ' 🔥 BÓNUS DUPLA (+500 HP)!' : ''}`
     : `🏅 ${DUO.me} registou a prova oficial "${rObj.name}" (${fd(rObj.d)} · ${fm(rObj.km)} km em ${fmtRaceTime(rObj.sec)} · ${fmtPace(rObj.km, rObj.sec)})${rInfo && rInfo.isNewPR ? ' 👑 PR OFICIAL!' : ''}!`;
 
+  if (isCurWeek && bossBefore && bossAfter && bossBefore.hp > 0 && bossAfter.hp === 0) {
+    recordCoupleBossKill(bossAfter.myWk, DUO.me || P.defaultName);
+  }
   duoPushWorkout(null, null, s1, {
     type: 'race', who: DUO.me, d: rObj.d, day: rObj.name, km: rObj.km, min: Math.round(rObj.sec / 60),
     xp: rInfo ? rInfo.xp : 0, text: evText, ts: Date.now()
@@ -8896,7 +8933,7 @@ const DEFAULT_LOOT_POOL = [
   { id: 'def_4', name: 'Jantar fora', rarity: 'epico', by: 'Casal' }
 ];
 
-let DUO = { url: DEFAULT_FB_URL, room: P.isFriendsApp ? '' : 'joao-midina', me: P.defaultName, partnerName: '', lastTs: 0, seenTs: 0, peer: null, feed: [], stake: '', claims: {}, hist: {}, bossTier: 1, bossTiers: {}, bossPressure: 0, lastBossUpWk: 0, lastBossEscWk: 0, seasonRewards: {}, presence: {}, trophies: [], lootPool: null, tugVoid: {} };
+let DUO = { url: DEFAULT_FB_URL, room: P.isFriendsApp ? '' : 'joao-midina', me: P.defaultName, partnerName: '', lastTs: 0, seenTs: 0, peer: null, feed: [], stake: '', claims: {}, hist: {}, bossTier: 1, bossTiers: {}, bossPressure: 0, lastBossUpWk: 0, lastBossEscWk: 0, seasonRewards: {}, presence: {}, trophies: [], lootPool: null, tugVoid: {}, tugCards: {}, liveBoost: {}, bossKill: {} };
 try { DUO = Object.assign(DUO, JSON.parse(localStorage.getItem(DUO_KEY) || '{}')); } catch (e) {}
 if (!DUO.url || DUO.url === LEGACY_BAD_FB_URL) { DUO.url = DEFAULT_FB_URL; try { localStorage.setItem(DUO_KEY, JSON.stringify(DUO)); } catch (e) {} }
 if (!P.isFriendsApp && !DUO.room) DUO.room = 'joao-midina';
@@ -8910,6 +8947,9 @@ if (!DUO.bossTiers || typeof DUO.bossTiers !== 'object') DUO.bossTiers = {};
 if (!DUO.tugVoid || typeof DUO.tugVoid !== 'object') DUO.tugVoid = {};
 if (!DUO.presence || typeof DUO.presence !== 'object') DUO.presence = {};
 if (!DUO.seasonRewards || typeof DUO.seasonRewards !== 'object') DUO.seasonRewards = {};
+if (!DUO.tugCards || typeof DUO.tugCards !== 'object') DUO.tugCards = {};
+if (!DUO.liveBoost || typeof DUO.liveBoost !== 'object') DUO.liveBoost = {};
+if (!DUO.bossKill || typeof DUO.bossKill !== 'object') DUO.bossKill = {};
 if (DUO.room) arenaTab = 'couple';
 
 const isAdminOwner = () => !P.isFriendsApp && !P.isMidina && P.theme === 'joao';
@@ -8937,8 +8977,8 @@ const MEGA_BOSSES = [
   { num: 12, mes: 'Dezembro',  ico: '👑', name: 'Bahamut Astral, o Dragão do Apocalipse',       col: '#EC4899', glow: 'rgba(236,72,153,0.52)',  title: 'Lenda do Ano' }
 ];
 
-const emptyMegaBossState = () => ({ pressure: 0, tiers: {}, lastUpYm: '', lastEscYm: '', months: {}, trophies: {}, claims: {} });
-let LEAGUE = { enabled: true, players: {}, hist: {}, feed: [], removed: {}, duels: {}, megaboss: emptyMegaBossState(), broadcast: null, seenTs: 0, lastTs: 0, _lastAutoPush: 0, _rev: 0 };
+const emptyMegaBossState = () => ({ pressure: 0, tiers: {}, lastUpYm: '', lastEscYm: '', months: {}, trophies: {}, claims: {}, redGates: {}, furyDays: {} });
+let LEAGUE = { enabled: true, players: {}, hist: {}, allHist: {}, feed: [], removed: {}, duels: {}, prevDuels: {}, megaboss: emptyMegaBossState(), broadcast: null, seenTs: 0, lastTs: 0, _lastAutoPush: 0, _rev: 0 };
 const BC_DISMISS_KEY = P.storageKey + '_bc_dismissed';
 try { LEAGUE = Object.assign(LEAGUE, JSON.parse(localStorage.getItem(LEAGUE_KEY) || '{}')); } catch (e) {}
 if (!LEAGUE.seenTs) LEAGUE.seenTs = LEAGUE.lastTs || Date.now();
@@ -8946,12 +8986,185 @@ if (!LEAGUE.players || typeof LEAGUE.players !== 'object') LEAGUE.players = {};
 if (!LEAGUE.hist || typeof LEAGUE.hist !== 'object') LEAGUE.hist = {};
 if (!LEAGUE.removed || typeof LEAGUE.removed !== 'object') LEAGUE.removed = {};
 if (!LEAGUE.duels || typeof LEAGUE.duels !== 'object') LEAGUE.duels = {};
+if (!LEAGUE.prevDuels || typeof LEAGUE.prevDuels !== 'object') LEAGUE.prevDuels = {};
+if (!LEAGUE.allHist || typeof LEAGUE.allHist !== 'object') LEAGUE.allHist = {};
 if (!LEAGUE.megaboss || typeof LEAGUE.megaboss !== 'object') LEAGUE.megaboss = emptyMegaBossState();
 LEAGUE.megaboss = Object.assign(emptyMegaBossState(), LEAGUE.megaboss);
 if (!Array.isArray(LEAGUE.feed)) LEAGUE.feed = [];
 
 let _duoRev = 0, _duoLastFullTs = 0, _duoLastCheckTs = 0;
 let _lgRev = +LEAGUE._rev || 0, _lgLastFullTs = 0, _lgLastCheckTs = 0;
+
+
+/* ===== v11.4: FRAQUEZA DO BOSS, BOOST AO VIVO REAL, CARTAS TÁTICAS & GOLPE FINAL ===== */
+const BOSS_WEAKNESSES = [
+  { id: 'legs',  ico: '🦵', name: 'Vulnerável a Pernas', short: 'Pernas +20%',      desc: 'Treinos com exercícios de pernas ou glúteos dão +20% dano no Boss.' },
+  { id: 'run',   ico: '🏃', name: 'Velocidade Mortal',   short: 'Corrida +25%',     desc: 'Corridas e provas oficiais causam +25% dano no Boss.' },
+  { id: 'combo', ico: '⚡', name: 'Combo Amplificado',   short: 'Combo +20%',       desc: 'Treinar nas 24h do parceiro dá +20% dano (em vez de +10%).' },
+  { id: 'upper', ico: '💪', name: 'Golpe Superior',      short: 'Superior +20%',    desc: 'Treinos com peito, costas ou ombros causam +20% dano no Boss.' },
+  { id: 'pr',    ico: '🎯', name: 'Ponto Crítico',       short: 'PR Crítico +20%',  desc: 'Recordes Pessoais (PR) causam +20% dano crítico (em vez de +10%).' }
+];
+
+function getBossWeakness(wk) {
+  return BOSS_WEAKNESSES[Math.abs(+wk || 0) % BOSS_WEAKNESSES.length];
+}
+
+function calcSessionWeaknessBonus(sess, gx, wk) {
+  if (!sess || !gx || !(gx.x > 0)) return 0;
+  const w = getBossWeakness(wk);
+  if (!w) return 0;
+  if (w.id === 'run') {
+    return getSessionRunKm(sess) > 0 ? Math.round(gx.x * 0.25) : 0;
+  }
+  if (w.id === 'legs') {
+    const hit = (sess.ex || []).some(e => {
+      const t = getExerciseMuscleTargets(e.n);
+      return !!(t.quadriceps || t.gluteos || t.isquios);
+    });
+    return hit ? Math.round(gx.x * 0.20) : 0;
+  }
+  if (w.id === 'upper') {
+    const hit = (sess.ex || []).some(e => {
+      const t = getExerciseMuscleTargets(e.n);
+      return !!(t.peito || t.costas || t.ombros);
+    });
+    return hit ? Math.round(gx.x * 0.20) : 0;
+  }
+  if (w.id === 'pr') {
+    return gx.pr ? Math.max(1, Math.round(gx.x * 0.10)) : 0;
+  }
+  return 0;
+}
+
+const TUG_CARDS = {
+  allin: { id: 'allin', ico: '🔥', name: 'All-In',   tag: '+25% Melhor Treino', desc: 'Aumenta em +25% o esforço do teu maior treino de Seg–Sex.' },
+  wall:  { id: 'wall',  ico: '🛡️', name: 'Muralha',  tag: '+6% Escudo Total',   desc: 'Adiciona +6% de esforço defensivo ao teu total da semana (ideal em dias de descanso).' }
+};
+
+function getMyTugCard(wk) {
+  const wkMap = (DUO.tugCards && DUO.tugCards[wk]) || {};
+  const myK = fbSafeKey(DUO.me || P.defaultName);
+  return wkMap[myK] || wkMap[DUO.me] || null;
+}
+
+function getPeerTugCard(wk, peerName) {
+  const wkMap = (DUO.tugCards && DUO.tugCards[wk]) || {};
+  const myK = fbSafeKey(DUO.me || P.defaultName);
+  if (peerName) {
+    const pk = fbSafeKey(peerName);
+    if (wkMap[pk]) return wkMap[pk];
+    if (wkMap[peerName]) return wkMap[peerName];
+  }
+  const other = Object.entries(wkMap).find(([k]) => k !== myK && k !== DUO.me);
+  return other ? other[1] : null;
+}
+
+async function playTugCard(cardId) {
+  const card = TUG_CARDS[cardId];
+  if (!card || !hasCoupleRoom()) return;
+  const dow = new Date().getDay();
+  if (dow === 6 || dow === 0) return toast('As cartas táticas só podem ser jogadas de Segunda a Sexta!');
+  const wk = wkn(dnum(td()));
+  if (isWeekVoided(wk) || isWeekDeload(wk)) return toast('Cabo de Guerra em pausa esta semana.');
+  if (getMyTugCard(wk)) return toast('Já jogaste a tua carta tática desta semana!');
+  if (!confirm(`Jogar a Carta Tática ${card.ico} ${card.name} (${card.tag})?\n\n${card.desc}\n(Só podes usar 1 carta por semana.)`)) return;
+
+  const me = DUO.me || P.defaultName;
+  const myK = fbSafeKey(me);
+  const obj = { id: card.id, by: me, ts: Date.now() };
+  DUO.tugCards = DUO.tugCards || {};
+  DUO.tugCards[wk] = DUO.tugCards[wk] || {};
+  DUO.tugCards[wk][myK] = obj;
+  localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+
+  try {
+    const base = `${DUO.url}/rooms/${DUO.room}`;
+    await fetch(`${base}/meta/tugCards/${wk}/${encodeURIComponent(myK)}.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj)
+    });
+    bumpRoomRev(base);
+    const evTxt = `🃏 ${me} jogou a Carta Tática ${card.ico} ${card.name} (${card.tag}) no Cabo de Guerra!`;
+    await duoPushWorkout(null, null, S(), { type: 'buff', who: me, text: evTxt, d: td(), ts: Date.now() });
+  } catch (e) {}
+  playVictoryFanfare(true);
+  toast(`🃏 Carta ${card.ico} ${card.name} ativada no Cabo de Guerra!`);
+  if (!updateArenaDOM()) R();
+}
+
+function renderTugCardsHTML(wk, peerName, weekEnded, tugVoided, bossTruce) {
+  if (bossTruce || tugVoided) return '';
+  const myC = getMyTugCard(wk), pC = getPeerTugCard(wk, peerName);
+  const myMeta = myC && TUG_CARDS[myC.id];
+  const pMeta = pC && TUG_CARDS[pC.id];
+
+  const badges = (myMeta || pMeta) ? `<div class="row row-wrap" style="gap:6px">
+    ${myMeta ? `<span class="tug-card-pill on">${myMeta.ico} Tu: <b>${myMeta.name}</b> (${myMeta.tag})</span>` : ''}
+    ${pMeta ? `<span class="tug-card-pill peer">${pMeta.ico} ${esc(peerName || 'Parceiro')}: <b>${pMeta.name}</b></span>` : ''}
+  </div>` : '';
+
+  if (myMeta || weekEnded) {
+    return badges ? `<div class="tug-cards-bar mt2">${badges}</div>` : '';
+  }
+
+  return `<div class="tug-cards-bar mt2 col-sm">
+    <div class="row-between">
+      <span class="t-xxs upper t-gold fw-b">🃏 Carta Tática da Semana (1 disponível)</span>
+      <span class="t-xxs t-mut">Seg–Sex</span>
+    </div>
+    ${badges}
+    <div class="g2">
+      <button type="button" class="tug-card-btn" onclick="playTugCard('allin')">
+        <b class="t-xs">🔥 All-In</b>
+        <span class="t-xxs t-dim">+25% no melhor treino</span>
+      </button>
+      <button type="button" class="tug-card-btn" onclick="playTugCard('wall')">
+        <b class="t-xs">🛡️ Muralha</b>
+        <span class="t-xxs t-dim">+6% escudo defensivo</span>
+      </button>
+    </div>
+  </div>`;
+}
+
+function getMyActiveLiveBoost() {
+  if (!hasCoupleRoom() || !DUO.liveBoost) return null;
+  const me = DUO.me || P.defaultName;
+  const myK = fbSafeKey(me);
+  const lb = DUO.liveBoost[myK] || DUO.liveBoost[me];
+  if (!lb || !lb.ts) return null;
+  if ((Date.now() - (+lb.ts || 0)) > 2 * 3600 * 1000) return null;
+  return lb;
+}
+
+function consumeMyLiveBoost() {
+  if (!hasCoupleRoom()) return;
+  const me = DUO.me || P.defaultName;
+  const myK = fbSafeKey(me);
+  if (DUO.liveBoost) { delete DUO.liveBoost[myK]; delete DUO.liveBoost[me]; }
+  localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+  fetch(`${DUO.url}/rooms/${DUO.room}/meta/liveBoost/${encodeURIComponent(myK)}.json`, { method: 'DELETE' }).catch(() => {});
+  bumpRoomRev(`${DUO.url}/rooms/${DUO.room}`);
+}
+
+function renderMyLiveBoostBanner() {
+  const lb = getMyActiveLiveBoost();
+  if (!lb) return '';
+  return `<div class="c c-hi row-between" style="padding:10px 12px;border-color:rgba(255,209,102,0.58)">
+    <div class="t-xs"><b class="t-gold">⚡ Boost ao Vivo de ${esc(lb.from || getPeerFallbackName())}!</b> <span class="t-dim">Este treino vai dar <b>+5% de dano extra</b> no Boss!</span></div>
+  </div>`;
+}
+
+function recordCoupleBossKill(wk, whoName) {
+  if (!hasCoupleRoom() || !wk) return;
+  if (DUO.bossKill && DUO.bossKill[wk] && DUO.bossKill[wk].lastHitBy) return;
+  const obj = { lastHitBy: whoName || DUO.me || P.defaultName, ts: Date.now() };
+  DUO.bossKill = DUO.bossKill || {};
+  DUO.bossKill[wk] = obj;
+  localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+  const base = `${DUO.url}/rooms/${DUO.room}`;
+  fetch(`${base}/meta/bossKill/${wk}.json`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj)
+  }).then(() => bumpRoomRev(base)).catch(() => {});
+}
 
 function fbSafeKey(s) {
   return String(s || '').replace(/[.#$\[\]\/]/g, '').trim() || 'atleta';
@@ -9779,16 +9992,26 @@ function renderLivePresenceHTML() {
       ${renderFeedAvatarHTML('couple', pres.who, '', 28)}
       <div class="t-xs trunc"><b>${esc(pres.who)}</b> está a treinar agora <span class="t-dim">(${esc(pres.day || 'Treino')} · há ${mins}m)</span></div>
     </div>
-    <button class="b btn-xs shrink0" onclick="duoSendSupportBuff(this)">⚡ Dar Buff</button>
+    <button class="b btn-xs shrink0" onclick="duoSendSupportBuff(this)">⚡ Boost +5%</button>
   </div>`;
 }
 
 async function duoSendSupportBuff(btn) {
   if (!hasCoupleRoom()) return;
-  if (btn) { btn.disabled = true; btn.textContent = '⚡ Enviado!'; }
-  const msg = `⚡ ${DUO.me} enviou-te um Buff de Apoio a meio do treino! Força máxima! 💪`;
+  if (btn) { btn.disabled = true; btn.textContent = '⚡ Boost +5%!'; }
+  const pres = getPartnerPresence();
+  const targetName = (pres && pres.who) || (DUO.peer && DUO.peer.name) || getPeerFallbackName();
+  const targetKey = fbSafeKey(targetName);
+  const boostObj = { from: DUO.me || P.defaultName, ts: Date.now(), pct: 0.05 };
+  try {
+    const base = `${DUO.url}/rooms/${DUO.room}`;
+    await fetch(`${base}/meta/liveBoost/${encodeURIComponent(targetKey)}.json`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(boostObj)
+    });
+  } catch (e) {}
+  const msg = `⚡ ${DUO.me} enviou-te um Boost ao Vivo (+5% dano no Boss neste treino)! Força máxima! 💪`;
   await duoPushWorkout(null, null, S(), { type: 'buff', who: DUO.me, text: msg, d: td(), ts: Date.now() });
-  toast('⚡ Buff de Apoio enviado ao parceiro!');
+  toast(`⚡ Boost (+5% dano) enviado para o treino de ${targetName}!`);
 }
 
 function hasArenaAlert() {
@@ -9855,19 +10078,27 @@ function getMyWeekStats(s) {
   const wkSS = D.ss.filter(x => { const n = dnum(x.d); return n >= w0 && n <= w0 + 6; });
   const duelSS = wkSS.filter(x => dnum(x.d) <= w0 + 4);
   const bm = bossMult();
+  const wkWeak = getBossWeakness(wk);
   const wkWorkDmg = wkSS.reduce((a, x) => {
     const gx = s.sx.get(x) || {};
-    return a + Math.round(((gx.x || 0) + (gx.prCrit || 0) + (+x.comboDmg || 0)) * bm);
+    const wBonus = calcSessionWeaknessBonus(x, gx, wk);
+    return a + Math.round(((gx.x || 0) + (gx.prCrit || 0) + (+x.comboDmg || 0) + (+x.boostDmg || 0) + wBonus) * bm);
   }, 0);
   const wkRaces = (D.races || []).filter(r => { if (!(+r.sec > 0)) return false; const n = dnum(r.d); return n >= w0 && n <= w0 + 6; });
-  const wkRaceDmg = wkRaces.reduce((a, r) => a + (((s.racesMeta && s.racesMeta.map.get(r)) || {}).bossDmg || 0), 0);
+  const wkRaceDmg = wkRaces.reduce((a, r) => {
+    const base = ((s.racesMeta && s.racesMeta.map.get(r)) || {}).bossDmg || 0;
+    return a + (wkWeak && wkWeak.id === 'run' ? Math.round(base * 1.25) : base);
+  }, 0);
   const wkXP = Math.round(wkWorkDmg + wkRaceDmg);
   const wkHasRace = wkRaces.length > 0;
   const wkAllTrades = wkSS.length + wkRaces.length;
-  let wkVolRaw = 0, wkKm = 0, wkCardioEq = 0;
+  const kg = getLatestWeight() || +D.p.kg || 65;
+  const strBoost = +P.relBoost || 1, carBoost = +P.cardioRelBoost || (P.isMidina ? 1.55 : 1);
+  let wkVolRaw = 0, wkKm = 0, wkCardioEq = 0, maxSessRel = 0;
 
   duelSS.forEach(x => {
     const sKg = swt(x);
+    let sVol = 0, sCar = 0;
     wkKm += extractRunMetrics(x.ex).km;
     (x.ex || []).forEach(e => {
       const n = nz(e.n);
@@ -9875,17 +10106,24 @@ function getMyWeekStats(s) {
       const v = isSpecialCardio ? 0 : volE(e, sKg);
       if (v > 0) {
         wkVolRaw += v;
+        sVol += v;
       } else {
-        wkCardioEq += xpE(e, sKg) * XP_DIV;
+        const ce = xpE(e, sKg) * XP_DIV;
+        wkCardioEq += ce;
+        sCar += ce;
       }
     });
+    const sRel = ((sVol / kg) * strBoost + (sCar / kg) * carBoost);
+    if (sRel > maxSessRel) maxSessRel = sRel;
   });
 
   const wkVol = Math.round(wkVolRaw);
   wkKm = Math.round(wkKm * 10) / 10;
-  const kg = getLatestWeight() || +D.p.kg || 65;
-  const strBoost = +P.relBoost || 1, carBoost = +P.cardioRelBoost || (P.isMidina ? 1.55 : 1);
-  const rel = Math.round(((wkVol / kg) * strBoost + (wkCardioEq / kg) * carBoost) * 10) / 10;
+  let relRaw = ((wkVol / kg) * strBoost + (wkCardioEq / kg) * carBoost);
+  const myCard = getMyTugCard(wk);
+  if (myCard && myCard.id === 'allin' && maxSessRel > 0) relRaw += maxSessRel * 0.25;
+  else if (myCard && myCard.id === 'wall' && relRaw > 0) relRaw *= 1.06;
+  const rel = Math.round(relRaw * 10) / 10;
   return { wk, wkTrades: duelSS.length, wkAllTrades, wkVol, wkXP, wkKm, kg, rel, wkHasRace };
 }
 
@@ -10238,7 +10476,16 @@ async function duoClaimBoss(wk) {
   const claimKey = wk + '|' + DUO.me;
   if (DUO.claims && DUO.claims[claimKey]) return toast('Já recolheste o baú desta semana!');
   _claimingBoss = true;
-  D.px = (+D.px || 0) + 200;
+  let lastHitBy = (DUO.bossKill && DUO.bossKill[wk] && DUO.bossKill[wk].lastHitBy) || '';
+  if (!lastHitBy) {
+    try {
+      const kRes = await fetch(`${DUO.url}/rooms/${DUO.room}/meta/bossKill/${wk}.json`, { cache: 'no-store' });
+      if (kRes && kRes.ok) { const kj = await kRes.json(); if (kj && kj.lastHitBy) lastHitBy = kj.lastHitBy; }
+    } catch (e) {}
+  }
+  const gotLastHit = !!(lastHitBy && lastHitBy === DUO.me);
+  const xpReward = gotLastHit ? 250 : 200;
+  D.px = (+D.px || 0) + xpReward;
   DUO.claims = DUO.claims || {};
   DUO.claims[claimKey] = true;
   localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
@@ -10289,10 +10536,16 @@ async function duoClaimBoss(wk) {
       const claimOk = getOverkillInfo(myClaim.wkXP + pClaimXP + (bothRClaim ? 500 : 0), claimMaxHP);
       revealedLoot = rollBossLoot(poolForRoll, defeatedTier, claimOk.lootBonus);
       const activePress = getActiveBossPressure(wk);
+      const peerNameC = (pClaim && pClaim.name) || getPeerFallbackName();
+      const mvpBy = myClaim.wkXP >= pClaimXP ? DUO.me : peerNameC;
+      const mvpDmg = Math.max(myClaim.wkXP, pClaimXP);
+      const finalLastHit = lastHitBy || (existingTrophy && existingTrophy.lastHitBy) || DUO.me;
       let trophyObj = {
         wk, bossIdx: bIdx, boss: rawName, tier: defeatedTier,
         pressure: activePress,
-        finisher: existingTrophy ? existingTrophy.finisher : DUO.me,
+        finisher: existingTrophy ? existingTrophy.finisher : finalLastHit,
+        lastHitBy: finalLastHit,
+        mvpBy, mvpDmg,
         d: existingTrophy ? existingTrophy.d : td(),
         openedBy: DUO.me, openedTs: Date.now(),
         loot: revealedLoot
@@ -10344,9 +10597,10 @@ async function duoClaimBoss(wk) {
   playLootFanfare();
 
   const rar = LOOT_RARITY[revealedLoot.rarity] || LOOT_RARITY.comum;
+  const lhTag = gotLastHit ? ' (+50 XP Golpe Final!)' : '';
   const evText = isFirstOpener
-    ? `🎁 ${DUO.me} abriu o Baú de ${rawName} e desbloqueou uma recompensa ${rar.label.toUpperCase()}! Abre o teu baú na Arena para revelar (+200 XP)!`
-    : `🎁 ${DUO.me} também abriu o Baú de ${rawName} (+200 XP) · Vale: ${revealedLoot.name}!`;
+    ? `🎁 ${DUO.me} abriu o Baú de ${rawName} e desbloqueou uma recompensa ${rar.label.toUpperCase()}! Abre o teu baú na Arena (+${xpReward} XP${lhTag})!`
+    : `🎁 ${DUO.me} também abriu o Baú de ${rawName} (+${xpReward} XP${lhTag}) · Vale: ${revealedLoot.name}!`;
 
   _claimingBoss = false;
   await duoPushWorkout(null, null, S(), { type: 'boss', who: DUO.me, text: evText, d: td(), ts: Date.now() });
@@ -10542,19 +10796,99 @@ function getFeedWorkoutExercises(e) {
 }
 
 const FEED_RX = [['fire', '🔥'], ['clap', '👏'], ['flex', '💪']];
+let _feedNoteOpen = '';
+
+function toggleFeedNoteBox(scope, evTs) {
+  const key = `${scope}_${+evTs}`;
+  _feedNoteOpen = (_feedNoteOpen === key) ? '' : key;
+  if (scope === 'league') {
+    const restBox = $('#leagueRestWrap');
+    if (restBox) restBox.innerHTML = vLeagueRestHTML();
+  } else {
+    const fp = $('#arFeedPanel');
+    if (fp) fp.innerHTML = renderFeedPanelHTML();
+  }
+  if (_feedNoteOpen === key) {
+    setTimeout(() => { const inp = $(`#fnInp_${key}`); if (inp) inp.focus(); }, 30);
+  }
+}
+
+async function sendFeedNote(scope, evTs) {
+  const key = `${scope}_${+evTs}`;
+  const inp = $(`#fnInp_${key}`);
+  const txt = (inp ? inp.value : '').trim().slice(0, 80);
+  if (!txt) return toast('Escreve uma nota curta (até 80 caracteres).');
+  const isLg = scope === 'league';
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  const list = isLg ? (LEAGUE.feed || []) : (DUO.feed || []);
+  const ev = list.find(x => x && +x.ts === +evTs);
+  if (!ev) return;
+
+  const myName = DUO.me || P.defaultName;
+  const mySlug = getMySlug();
+  const noteId = 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+  const noteObj = { who: myName, slug: mySlug, text: txt, ts: Date.now() };
+  ev.notes = (ev.notes && typeof ev.notes === 'object') ? ev.notes : {};
+  ev.notes[noteId] = noteObj;
+  _feedNoteOpen = '';
+
+  if (isLg) {
+    saveLeagueCache();
+    const restBox = $('#leagueRestWrap');
+    if (restBox) restBox.innerHTML = vLeagueRestHTML();
+  } else {
+    localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
+    const fp = $('#arFeedPanel');
+    if (fp) fp.innerHTML = renderFeedPanelHTML();
+  }
+
+  const base = isLg ? `${fbUrl}/rooms/${LEAGUE_ROOM}` : `${DUO.url}/rooms/${DUO.room}`;
+  fetch(`${base}/events/${+evTs}/notes/${encodeURIComponent(noteId)}.json`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(noteObj)
+  }).then(() => bumpRoomRev(base)).catch(() => {});
+
+  const lbl = ev.day ? `no teu treino ${ev.day}` : 'na tua atividade';
+  if (!isLg && ev.who && ev.who !== myName) {
+    sendPartnerPush('💬 Nova nota na Arena', `${myName} comentou ${lbl}: "${txt}"`);
+  } else if (isLg && ev.slug && ev.slug !== mySlug) {
+    sendUserPush(ev.slug, '💬 Nova nota na Liga', `${myName} comentou ${lbl}: "${txt}"`);
+  }
+}
 
 function renderFeedRxHTML(scope, e) {
   if (!e || !e.ts) return '';
   const myKey = scope === 'league' ? getMySlug() : fbSafeKey(DUO.me || P.defaultName);
   const rx = (e.rx && typeof e.rx === 'object') ? e.rx : {};
-  return `<div class="feed-rx-row">${FEED_RX.map(([k, ico]) => {
+  const notesArr = (e.notes && typeof e.notes === 'object')
+    ? Object.values(e.notes).filter(n => n && n.text).sort((a, b) => (+a.ts || 0) - (+b.ts || 0)).slice(-4)
+    : [];
+  const fKey = `${scope}_${+e.ts}`;
+  const noteOpen = _feedNoteOpen === fKey;
+
+  const rxBtns = FEED_RX.map(([k, ico]) => {
     const map = (rx[k] && typeof rx[k] === 'object') ? rx[k] : {};
     const names = Object.values(map).filter(Boolean);
     const cnt = names.length;
     const on = !!map[myKey];
     const tip = cnt ? names.join(', ') : `Reagir com ${ico}`;
     return `<button type="button" class="feed-rx-btn ${on ? 'on' : ''}" data-rx="${scope}_${+e.ts}_${k}" title="${esc(tip)}" onclick="event.stopPropagation();toggleFeedReaction('${scope}',${+e.ts},'${k}')">${ico}${cnt ? ` <span class="num">${cnt}</span>` : ''}</button>`;
-  }).join('')}</div>`;
+  }).join('');
+
+  const noteBtn = `<button type="button" class="feed-rx-btn ${noteOpen || notesArr.length ? 'on' : ''}" title="Deixar nota rápida (1 linha)" onclick="event.stopPropagation();toggleFeedNoteBox('${scope}',${+e.ts})">💬${notesArr.length ? ` <span class="num">${notesArr.length}</span>` : ''}</button>`;
+
+  const notesHtml = notesArr.length
+    ? `<div class="feed-notes-list">${notesArr.map(n => `<div class="feed-note-line"><b>${esc(n.who || '?')}:</b> <span>${esc(n.text)}</span></div>`).join('')}</div>`
+    : '';
+
+  const inpHtml = noteOpen
+    ? `<div class="row mt1" style="gap:5px" onclick="event.stopPropagation()">
+        <input id="fnInp_${fKey}" class="i i-sm f1" maxlength="80" placeholder="Nota curta (ex: Belo PR!)..." onkeydown="if(event.key==='Enter')sendFeedNote('${scope}',${+e.ts})">
+        <button type="button" class="b btn-xs shrink0" onclick="sendFeedNote('${scope}',${+e.ts})">Enviar</button>
+      </div>`
+    : '';
+
+  return `<div class="feed-rx-row">${rxBtns}${noteBtn}</div>${notesHtml}${inpHtml}`;
 }
 
 function toggleFeedReaction(scope, evTs, rxKey) {
@@ -10670,7 +11004,7 @@ function renderTrophyPanelHTML(myWk, claimed) {
           <b class="trunc">${esc(t.boss)}</b>
           <span class="t-xxs t-mut shrink0">${fd(t.d)}</span>
         </div>
-        <div class="t-xxs t-gold">Tier ${t.tier} · ${esc(t.finisher)}</div>
+        <div class="t-xxs t-gold">Tier ${t.tier} · ⚔️ Golpe Final: ${esc(t.lastHitBy || t.finisher)}${t.mvpBy ? ` · 👑 MVP: ${esc(t.mvpBy)}` : ''}</div>
         ${lootHtml}
       </div>
     </div>`;
@@ -10679,7 +11013,7 @@ function renderTrophyPanelHTML(myWk, claimed) {
 
 /* Atualização cirúrgica da Arena (sem reiniciar vídeos) */
 function updateArenaDOM() {
-  if (V !== 'a' || !DUO.url || !document.getElementById('arBossStage')) return false;
+  if (V !== 'a' || arenaTab !== 'couple' || !DUO.url || !document.getElementById('arCoupleWrap')) return false;
   const s = S(), my = getMyWeekStats(s), p = DUO.peer;
   const peerActive = p && p.wk === my.wk;
   const pRel = peerActive ? (+p.rel || 0) : 0;
@@ -10812,6 +11146,8 @@ function updateArenaDOM() {
       <button type="button" class="tug-stat-box tug-stat-btn tr" onclick="openVisitHeroModal('couple','${jsEsc(p ? p.name : getPeerFallbackName())}')" title="Visitar Herói de ${esc(p ? p.name : 'Parceiro')}"><strong style="color:${rvCol}"><span class="t-xxs t-dim">👁️</span> ${esc(p ? p.name : 'Parceiro')}</strong>${p && p.title ? `<div class="tug-title-tag">👑 ${esc(p.title)}</div>` : '<br>'}Nv ${p ? p.lv : '—'} · 🔥 ${p ? p.stk : 0}d · ${showPTr} treinos<div class="t-xxs ${tugVoided ? 't-mut' : 't-gold fw-b'} mt1 num">${tugVoided ? '⏸️ Não conta esta semana' : `⚖️ Esforço: ${fm(showPRel)}× (${100 - pct}%)`}</div></button>`;
   }
 
+  const cardsSlot = $('#tugCardsSlot');
+  if (cardsSlot) cardsSlot.innerHTML = renderTugCardsHTML(my.wk, p ? p.name : '', weekEnded, tugVoided, bossTruce);
   const voidBox = $('#tugVoidBox');
   if (voidBox) voidBox.innerHTML = renderTugVoidHTML(my.wk, p ? p.name : '');
 
@@ -10883,7 +11219,7 @@ async function duoPoll(force) {
     const mkTrSig = arr => (arr || []).map(t => `${t.wk}:${t.tier}:${t.loot ? (t.loot.used ? 1 : 0) : 0}`).join('|');
     const mkVdSig = obj => Object.entries(obj || {}).map(([k, v]) => `${k}:${v && v.status}:${v && v.mode || ''}:${v && v.reactivateBy || ''}`).join('|');
     const mkPrSig = obj => Object.entries(obj || {}).map(([k, v]) => `${k}:${v && v.ts || 0}`).join('|');
-    const mkRxSig = arr => (arr || []).slice(0, 10).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}`).join('|');
+    const mkRxSig = arr => (arr || []).slice(0, 10).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}:${JSON.stringify((e && e.notes) || {})}`).join('|');
     const prevPeerTs = DUO.peer ? DUO.peer.ts : 0;
     const prevPeerPhoto = DUO.peer ? (DUO.peer.photo || '') : '';
     const prevStake = DUO.stake;
@@ -10939,6 +11275,14 @@ async function duoPoll(force) {
     if (syncCoupleDeloadToPersonal(curWkNow, false) && (V === 'h' || V === 't')) R();
     DUO.presence = data.presence || {};
     DUO.seasonRewards = (data.meta && data.meta.seasonRewards) || {};
+    const prevCardsSig = JSON.stringify(DUO.tugCards || {});
+    const prevBoostSig = JSON.stringify(DUO.liveBoost || {});
+    DUO.tugCards = (data.meta && data.meta.tugCards) || {};
+    DUO.liveBoost = (data.meta && data.meta.liveBoost) || {};
+    DUO.bossKill = (data.meta && data.meta.bossKill) || {};
+    const cardsChanged = JSON.stringify(DUO.tugCards) !== prevCardsSig;
+    const boostChanged = JSON.stringify(DUO.liveBoost) !== prevBoostSig;
+    if (boostChanged && V === 't' && subT === 'log') R();
     DUO.bossTier = Math.max(1, +(data.meta && data.meta.bossTier) || 1);
     DUO.lastBossUpWk = +(data.meta && data.meta.lastBossUpWk) || 0;
     DUO.lastBossEscWk = +(data.meta && data.meta.lastBossEscWk) || 0;
@@ -11079,7 +11423,7 @@ async function duoPoll(force) {
     DUO.feed = evList;
 
     const act = document.activeElement && document.activeElement.id;
-    const typingBet = (act === 'betChatInp' || act === 'betInput');
+    const typingBet = (act === 'betChatInp' || act === 'betInput' || (act && act.startsWith('fnInp_')));
 
     const latestPartnerEv = evList.find(e => e.who !== DUO.me);
     let hasNewEv = false;
@@ -11121,7 +11465,7 @@ async function duoPoll(force) {
     if (V === 'a') {
       DUO.seenTs = Date.now();
       localStorage.setItem(DUO_KEY, JSON.stringify(DUO));
-      if (!typingBet && (bossRolledBackNow || hasNewEv || trophyChanged || voidChanged || presChanged || rxChanged || finalActiveTier !== prevActiveTier || (+DUO.bossPressure || 0) !== prevPressure || (DUO.peer && (DUO.peer.ts !== prevPeerTs || (DUO.peer.photo || '') !== prevPeerPhoto)) || DUO.stake !== prevStake)) {
+      if (!typingBet && (bossRolledBackNow || hasNewEv || trophyChanged || voidChanged || presChanged || rxChanged || cardsChanged || boostChanged || finalActiveTier !== prevActiveTier || (+DUO.bossPressure || 0) !== prevPressure || (DUO.peer && (DUO.peer.ts !== prevPeerTs || (DUO.peer.photo || '') !== prevPeerPhoto)) || DUO.stake !== prevStake)) {
         if (bossRolledBackNow || finalActiveTier !== prevActiveTier) R();
         else if (!updateArenaDOM()) R();
       }
@@ -11724,10 +12068,21 @@ function vArena() {
   const cStk = getCoupleWeekStreak(my, p);
   const daysLeft = getBossDaysLeft();
   const hpTags = `${pressurePct > 0 ? ` <span class="ar-press-tag">+${pressurePct}%</span>` : ''}`;
+  const wkWeak = getBossWeakness(my.wk);
+  const unusedVouchers = (DUO.trophies || []).filter(t => t.loot && !t.loot.used && !(+t.wk === my.wk && !claimed)).length;
+  const bossDot = !bossTruce && bossDead && !claimed;
+  const betData = getBetData();
+  const duelDot = (betData.status === 'negotiating' && betData.proposedBy && betData.proposedBy !== DUO.me) || (!weekEnded && !tugVoided && !bossTruce && !getMyTugCard(my.wk));
 
-  return `${vArenaTopTabs()}<div class="ar-wrap">
-    <div id="arLivePresence">${renderLivePresenceHTML()}</div>
-    <div id="arBossStage" data-wk="${my.wk}" data-boss="${bossIdx + 1}" class="ar-boss-stage ${isEnraged ? 'ar-boss-enrage' : ''} ${bossDead ? 'ar-boss-dead' : ''} ${bossTruce ? 'ar-boss-truce' : ''}">
+  const subBar = `<div class="subtabs">
+    <button class="subtab ${coupleSub === 'boss' ? 'on' : ''}" onclick="setCoupleSub('boss')">🐉 Boss${bossDot ? ' 🎁' : ''}</button>
+    <button class="subtab ${coupleSub === 'duel' ? 'on' : ''}" onclick="setCoupleSub('duel')">⚡ Duelo &amp; Aposta${duelDot ? ' •' : ''}</button>
+    <button class="subtab ${coupleSub === 'hall' ? 'on' : ''}" onclick="setCoupleSub('hall')">🏆 Troféus &amp; Feed${unusedVouchers ? ` (${unusedVouchers})` : ''}</button>
+  </div>`;
+
+  let bodyHtml = '';
+  if (coupleSub === 'boss') {
+    bodyHtml = `<div id="arBossStage" data-wk="${my.wk}" data-boss="${bossIdx + 1}" class="ar-boss-stage ${isEnraged ? 'ar-boss-enrage' : ''} ${bossDead ? 'ar-boss-dead' : ''} ${bossTruce ? 'ar-boss-truce' : ''}">
       <video id="arBossVid" class="ar-boss-media" autoplay loop muted playsinline style="display:none"></video>
       <img id="arBossImg" class="ar-boss-media" alt="${esc(rawBossName)}">
       <canvas id="arBossCanvas" class="ar-boss-canvas"></canvas>
@@ -11754,8 +12109,21 @@ function vArena() {
         <div id="arBossLootSlot">${renderBossStatusSlotHTML(my.wk, bossHP, bossDead, isEnraged, comboToday, bothRaced, claimed, bossTruce)}</div>
       </div>
     </div>
-
-    <div class="tug-card">
+    ${!bossTruce ? `<div class="c ar-weak-card row-between">
+      <div class="f1" style="min-width:0">
+        <div class="t-xxs upper t-gold fw-b">🎯 Fraqueza Semanal do Boss</div>
+        <div class="t-xs fw-b mt1">${wkWeak.ico} ${esc(wkWeak.name)} <span class="t-acc">(${esc(wkWeak.short)})</span></div>
+        <div class="t-xxs t-dim mt1">${esc(wkWeak.desc)}</div>
+      </div>
+      <button class="g btn-xs btn-sq shrink0" onclick="duoPushWorkout(null,null,S()).then(()=>duoPoll(true))" title="Atualizar">🔄</button>
+    </div>` : ''}
+    <div class="ar-taunts">
+      <button class="ar-taunt-btn" onclick="duoSendTaunt('fire')">🔥 Bora!</button>
+      <button class="ar-taunt-btn" onclick="duoSendTaunt('crown')">👑 Brilhante!</button>
+      <button class="ar-taunt-btn" onclick="duoSendTaunt('eyes')">👀 Passei-te!</button>
+    </div>`;
+  } else if (coupleSub === 'duel') {
+    bodyHtml = `<div class="tug-card">
       <div class="tug-top">
         <span id="tugTitle">${bossTruce ? '🛌 Descarga do Casal · Em pausa' : tugVoided ? '🤒 Cabo de Guerra Anulado · Não conta' : (weekEnded ? (leader === 'Empate' ? '🤝 Fim de Semana · Empate' : '🏆 Vencedor: ' + esc(leader)) : '⚡ Choque Semanal · ' + esc(leader === 'Empate' ? 'Empate' : leader + ' na frente'))}</span>
         <div class="row">
@@ -11786,19 +12154,13 @@ function vArena() {
         <div class="tug-pcts"><span id="tugPctL">${tugVoided ? '—' : (pct + '%')}</span><span id="tugPctR">${tugVoided ? '—' : ((100 - pct) + '%')}</span></div>
       </div>
       <div id="tugStats" class="tug-stats"></div>
+      <div id="tugCardsSlot">${renderTugCardsHTML(my.wk, p ? p.name : '', weekEnded, tugVoided, bossTruce)}</div>
       <div id="tugVoidBox" class="tug-void-box">${renderTugVoidHTML(my.wk, p ? p.name : '')}</div>
     </div>
-
-    <div class="ar-taunts">
-      <button class="ar-taunt-btn" onclick="duoSendTaunt('fire')">🔥 Bora!</button>
-      <button class="ar-taunt-btn" onclick="duoSendTaunt('crown')">👑 Brilhante!</button>
-      <button class="ar-taunt-btn" onclick="duoSendTaunt('eyes')">👀 Passei-te!</button>
-    </div>
-
-    <div id="betContainer">${renderWeeklyBetCard(weekEnded, leader, p ? p.name : '', tugVoided, bossTruce)}</div>
-
-    <div class="subtabs">
-      <button id="arSubTrophy" class="subtab ${subA === 'trophy' ? 'on' : ''}" onclick="setArenaSub('trophy')">🏆 Troféus &amp; Vales${(() => { const u = (DUO.trophies || []).filter(t => t.loot && !t.loot.used && !(+t.wk === my.wk && !claimed)).length; return u ? ` (${u})` : ''; })()}</button>
+    <div id="betContainer">${renderWeeklyBetCard(weekEnded, leader, p ? p.name : '', tugVoided, bossTruce)}</div>`;
+  } else {
+    bodyHtml = `<div class="subtabs">
+      <button id="arSubTrophy" class="subtab ${subA === 'trophy' ? 'on' : ''}" onclick="setArenaSub('trophy')">🏆 Troféus &amp; Vales${unusedVouchers ? ` (${unusedVouchers})` : ''}</button>
       <button id="arSubFeed" class="subtab ${subA === 'feed' ? 'on' : ''}" onclick="setArenaSub('feed')">🔔 Atividade</button>
     </div>
     <div id="arTrophyWrap" class="col" style="display:${subA === 'trophy' ? 'flex' : 'none'}">
@@ -11811,7 +12173,12 @@ function vArena() {
     </div>
     <div id="arFeedPanel" class="c col-sm" style="display:${subA === 'feed' ? 'block' : 'none'}">
       ${renderFeedPanelHTML()}
-    </div>
+    </div>`;
+  }
+
+  return `${vArenaTopTabs()}${subBar}<div id="arCoupleWrap" class="ar-wrap">
+    <div id="arLivePresence">${renderLivePresenceHTML()}</div>
+    ${bodyHtml}
   </div>`;
 }
 
@@ -11853,8 +12220,12 @@ function mountArena() {
     const tierEl = $('#arBossTier');
     if (tierEl) tierEl.textContent = `TIER ${tier} · ${st.name}`;
   }
-  loadBossMedia(bossIdx + 1, tier);
-  startBossCanvas(tier, isEnraged, bossDead || bossTruce);
+  if (stage) {
+    loadBossMedia(bossIdx + 1, tier);
+    startBossCanvas(tier, isEnraged, bossDead || bossTruce);
+  } else {
+    stopBossCanvas();
+  }
 
   const arena = $('#tugArena');
   if (arena) {
@@ -11889,6 +12260,11 @@ function mountArena() {
   }
 }
 
+function setCoupleSub(tab) {
+  coupleSub = (tab === 'duel' || tab === 'hall') ? tab : 'boss';
+  R();
+}
+
 function setArenaSub(mode) {
   subA = mode;
   $('#arSubTrophy').classList.toggle('on', mode === 'trophy');
@@ -11896,6 +12272,445 @@ function setArenaSub(mode) {
   const tw = $('#arTrophyWrap');
   if (tw) tw.style.display = mode === 'trophy' ? 'flex' : 'none';
   $('#arFeedPanel').style.display = mode === 'feed' ? 'block' : 'none';
+}
+
+
+/* ===== v11.4: RED GATES (48H FIM DE SEMANA), FÚRIA DA GUILDA, TEMPORADA & JORNAL ===== */
+const DUEL_MODES = {
+  rel: { id: 'rel', ico: '⚖️', name: 'Esforço',  unit: '×',  desc: 'Esforço relativo ao peso corporal (justo para todos).' },
+  km:  { id: 'km',  ico: '🏃', name: 'Corrida',  unit: 'km', desc: 'Quem acumular mais quilómetros corridos (Seg–Sex).' },
+  tr:  { id: 'tr',  ico: '🏋️', name: 'Treinos',  unit: 'tr', desc: 'Quem completar mais sessões de treino (Seg–Sex).' }
+};
+const DUEL_STAKES = [0, 50, 100];
+const SEASON_PTS = [10, 7, 5, 3, 1];
+const GAZETTE_SEEN_KEY = P.storageKey + '_gazette_seen';
+
+const RED_GATES = [
+  { id: 'iron', ico: '🏋️', title: 'Red Gate: Assalto de Ferro',     metric: 'tr',  perPlayer: 2,    minGoal: 4,    unit: 'treinos', desc: 'Treinos registados pela Guilda este Sábado e Domingo.' },
+  { id: 'dmg',  ico: '💥', title: 'Red Gate: Tempestade de Dano',   metric: 'dmg', perPlayer: 1800, minGoal: 3500, unit: 'dano',    desc: 'Dano total acumulado pela Guilda este Sábado e Domingo.' },
+  { id: 'run',  ico: '🏃', title: 'Red Gate: Maratona Relâmpago',   metric: 'km',  perPlayer: 6,    minGoal: 12,   unit: 'km',      desc: 'Quilómetros corridos no fim de semana (cada treino de força conta +2 km).' }
+];
+
+function getGuildFuryState(sObj) {
+  const s = sObj || S();
+  const todayStr = td();
+  const myS = getMySlug();
+  const myTrainedToday = D.ss.some(x => x && x.d === todayStr) || (D.races || []).some(r => r && +r.sec > 0 && r.d === todayStr);
+  const players = Object.assign({}, LEAGUE.players || {});
+  const trained = [];
+  const seen = new Set();
+  if (myTrainedToday) {
+    trained.push({ slug: myS, name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm', lv: s.lv, photo: (D.p && D.p.photo) || '' });
+    seen.add(myS);
+  }
+  let activeTotal = 1;
+  Object.entries(players).forEach(([sl, p]) => {
+    if (!p || !p.name || sl === myS || (LEAGUE.removed && LEAGUE.removed[sl])) return;
+    activeTotal++;
+    if (p.todayD === todayStr && (+p.todayTr || 0) > 0 && !seen.has(sl)) {
+      seen.add(sl);
+      trained.push({ slug: sl, name: p.name, gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '' });
+    }
+  });
+  const target = activeTotal <= 2 ? 2 : 3;
+  const active = trained.length >= target;
+  return { todayStr, trained, count: trained.length, target, active };
+}
+
+function getRedGateState(sObj, mbSt) {
+  const s = sObj || S();
+  const dow = new Date().getDay();
+  const isWeekend = (dow === 6 || dow === 0);
+  const curWk = wkn(dnum(td()));
+  const ym = td().slice(0, 7);
+  const rgDef = RED_GATES[Math.abs(curWk) % RED_GATES.length];
+  const players = Object.assign({}, LEAGUE.players || {});
+  const myS = getMySlug();
+  const myLg = getMyLeagueStats(s);
+  const activePlayers = Math.max(2, Object.entries(players).filter(([sl, p]) => p && p.name && !(LEAGUE.removed && LEAGUE.removed[sl])).length);
+  const goal = Math.max(rgDef.minGoal, Math.round(activePlayers * rgDef.perPlayer));
+  const rgKey = `${ym}_${curWk}`;
+  const mb = LEAGUE.megaboss || emptyMegaBossState();
+  const clearedObj = (mb.redGates && mb.redGates[rgKey]) || null;
+
+  let curVal = 0, myContrib = 0;
+  const participants = [];
+  if (isWeekend || clearedObj) {
+    const src = Object.assign({}, players);
+    src[myS] = Object.assign({}, src[myS] || {}, {
+      name: DUO.me || P.defaultName, wk: curWk,
+      wkndTr: myLg.wknd.trades, wkndDmg: myLg.wknd.dmg, wkndKm: myLg.wknd.km
+    });
+    Object.entries(src).forEach(([sl, p]) => {
+      if (!p || !p.name || (LEAGUE.removed && LEAGUE.removed[sl])) return;
+      if (+p.wk !== curWk) return;
+      const tr = +p.wkndTr || 0, dmg = +p.wkndDmg || 0, km = +p.wkndKm || 0;
+      const val = rgDef.metric === 'tr' ? tr : rgDef.metric === 'dmg' ? dmg : (km + Math.max(0, tr - (km > 0 ? 1 : 0)) * 2);
+      if (val > 0 || tr > 0) {
+        curVal += val;
+        if (sl === myS) myContrib = val;
+        participants.push({ slug: sl, name: p.name, val: Math.round(val * 10) / 10 });
+      }
+    });
+  }
+  curVal = Math.round(curVal * 10) / 10;
+  const pct = Math.min(100, Math.round((curVal / Math.max(1, goal)) * 100));
+  const completed = curVal >= goal || !!clearedObj;
+  const bonusDmg = clearedObj ? (+clearedObj.bonusDmg || 2500) : Math.max(2500, Math.round(((mbSt && mbSt.maxHP) || 25000) * 0.10));
+  const myClaimed = !!(D.rgClaims && D.rgClaims[rgKey]);
+  return {
+    isWeekend, curWk, ym, rgKey, def: rgDef, goal, curVal, pct, completed,
+    clearedObj, bonusDmg, myContrib, myClaimed, participants
+  };
+}
+
+async function claimRedGateBonus(rgKey) {
+  const s = S();
+  const mbSt = computeMegaBossState(s);
+  const rg = getRedGateState(s, mbSt);
+  if (!rg.completed) return toast('🔴 Ainda falta completar a meta do Red Gate!');
+  if (rg.myClaimed) return toast('Já reclamaste a recompensa deste Red Gate!');
+
+  D.rgClaims = D.rgClaims || {};
+  D.rgClaims[rgKey] = td();
+  D.px = (+D.px || 0) + 150;
+  D.pxTs = Date.now();
+  invS();
+  const s1 = S();
+  syncPeakLc(s1);
+  D.lv = s1.lv;
+  save();
+  flushCloudNow();
+
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (fbUrl && !rg.clearedObj) {
+    try {
+      const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
+      const nowTs = Date.now();
+      const me = DUO.me || P.defaultName;
+      const rgRec = { bonusDmg: rg.bonusDmg, clearedTs: nowTs, by: me, title: rg.def.title, ym: rg.ym, wk: rg.curWk };
+      const patch = {};
+      patch[`megaboss/redGates/${rgKey}`] = rgRec;
+      patch[`events/${nowTs}`] = {
+        type: 'megaboss', who: 'Sistema', slug: getMySlug(), d: td(), ts: nowTs,
+        text: `🔴 PORTAL RELÂMPAGO FECHADO! A Guilda completou «${rg.def.title}» e desferiu −${fx(rg.bonusDmg)} HP de ataque massivo no Mega-Boss!`
+      };
+      patch['meta/rev'] = nowTs;
+      await fetch(`${base}.json`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+      LEAGUE.megaboss = Object.assign(emptyMegaBossState(), LEAGUE.megaboss || {});
+      LEAGUE.megaboss.redGates = LEAGUE.megaboss.redGates || {};
+      LEAGUE.megaboss.redGates[rgKey] = rgRec;
+      saveLeagueCache();
+      sendLeaguePush('🔴 Red Gate Concluído!', `💥 A Guilda fechou o Red Gate de fim de semana e causou −${fx(rg.bonusDmg)} HP no Mega-Boss! Vai recolher os teus +150 XP!`);
+    } catch (e) {}
+  }
+
+  playLootFanfare();
+  if (typeof bgBurst === 'function') bgBurst(28, '#ff425e');
+  toast(`🔴 Red Gate conquistado! +150 XP & −${fx(rg.bonusDmg)} HP no Mega-Boss!`);
+  leaguePush(null, null, s1).then(() => leaguePoll(true));
+  R();
+}
+
+function renderGuildFuryAndRedGateHTML(mbSt) {
+  if (!mbSt || mbSt.isPreSeason) return '';
+  const s = S();
+  const fury = getGuildFuryState(s);
+  const rg = getRedGateState(s, mbSt);
+  const furyPct = Math.min(100, Math.round((fury.count / Math.max(1, fury.target)) * 100));
+
+  const furyHtml = `<div class="c col-sm ${fury.active ? 'guild-fury-on' : ''}">
+    <div class="row-between">
+      <b class="t-xs ${fury.active ? 't-gold' : 't-acc'}">${fury.active ? '🔥 FÚRIA DA GUILDA ATIVA HOJE!' : '🔥 Fúria da Guilda (Combo Diário)'}</b>
+      <span class="chip ${fury.active ? 'chip-ok' : ''}">${fury.count}/${fury.target} hoje</span>
+    </div>
+    <div class="t-xxs t-dim">${fury.active
+      ? 'Todos os treinos de hoje dão <b>+15% dano bónus</b> no Mega-Boss!'
+      : `Quando <b>${fury.target} atletas</b> treinam no mesmo dia, todos ganham <b>+15% dano no Mega-Boss</b>!`}</div>
+    <div class="lg-bar-track"><div class="lg-bar-fill ${fury.active ? 'gold' : ''}" style="width:${furyPct}%"></div></div>
+    ${fury.trained.length ? `<div class="row row-wrap mt1" style="gap:5px">${fury.trained.map(x => `<span class="t-xxs t-soft row" style="gap:4px">${renderMiniAvatarHTML(x.gender, x.lv, 20, x.photo)}${esc(x.name)}</span>`).join('')}</div>` : ''}
+  </div>`;
+
+  let rgHtml = '';
+  if (rg.isWeekend || rg.clearedObj) {
+    rgHtml = `<div class="c red-gate-card col-sm ${rg.completed ? 'rg-done' : ''}">
+      <div class="row-between">
+        <div>
+          <div class="t-xxs upper t-red fw-b">[ ! ] PORTAL RELÂMPAGO · 48H</div>
+          <b class="hud-font t-sm">${rg.def.ico} ${esc(rg.def.title)}</b>
+        </div>
+        <span class="chip ${rg.completed ? 'chip-ok' : 'chip-warn'}">${rg.completed ? '✅ FECHADO' : '🔴 ATIVO'}</span>
+      </div>
+      <div class="t-xxs t-dim">${esc(rg.def.desc)}</div>
+      <div class="row-between t-xs num mt1">
+        <span>Progresso: <b class="t-gold">${rg.def.metric === 'dmg' ? fx(rg.curVal) : fm(rg.curVal)} / ${rg.def.metric === 'dmg' ? fx(rg.goal) : fm(rg.goal)} ${rg.def.unit}</b></span>
+        <b class="t-acc">${rg.pct}%</b>
+      </div>
+      <div class="lg-bar-track"><div class="lg-bar-fill ${rg.completed ? 'gold' : ''}" style="width:${rg.pct}%;${!rg.completed ? 'background:linear-gradient(90deg,#dc2626,#ff425e)' : ''}"></div></div>
+      <div class="t-xxs t-soft">💥 Recompensa: <b>−${fx(rg.bonusDmg)} HP</b> direto no Mega-Boss + <b>+150 XP</b> para quem participar!</div>
+      ${rg.completed
+        ? (rg.myClaimed
+            ? `<div class="t-xxs t-acc fw-b tc">✅ Recompensa do Red Gate recolhida (+150 XP)!</div>`
+            : (rg.myContrib > 0 || !rg.clearedObj
+                ? `<button type="button" class="b btn-sm btn-full mt1" onclick="claimRedGateBonus('${jsEsc(rg.rgKey)}')">💥 ${rg.clearedObj ? 'Recolher +150 XP do Red Gate' : 'Disparar Ataque Red Gate (+150 XP)'}</button>`
+                : `<div class="t-xxs t-mut tc">Faz 1 treino este fim de semana para participar e recolher +150 XP.</div>`))
+        : ''}
+    </div>`;
+  } else {
+    rgHtml = `<div class="subbox row-between t-xxs t-dim">
+      <span>🔴 <b>Portal Relâmpago (48h):</b> abre Sábado às 00:00</span>
+      <span class="t-gold fw-b">💥 +${fx(rg.bonusDmg)} HP bónus</span>
+    </div>`;
+  }
+
+  return furyHtml + rgHtml;
+}
+
+/* Tabela de Temporada (Pontos de Pódio por Trimestre / Ano) */
+function computeLeagueSeasonRows() {
+  const now = new Date();
+  const yr = now.getFullYear();
+  const curQ = Math.floor(now.getMonth() / 3) + 1;
+  const curWk = wkn(dnum(td()));
+  const myS = getMySlug();
+  const allH = Object.assign({}, LEAGUE.allHist || {}, LEAGUE.hist || {});
+  const players = LEAGUE.players || {};
+
+  const inScope = wk => {
+    const midStr = dstr(wk * 7);
+    const wYr = +midStr.slice(0, 4);
+    const wMo = +midStr.slice(5, 7);
+    const wQ = Math.floor((wMo - 1) / 3) + 1;
+    if (wYr !== yr) return false;
+    return lgSeasonScope === 'y' ? true : (wQ === curQ);
+  };
+
+  const completedWks = Object.keys(allH).map(Number).filter(w => isFinite(w) && w < curWk && inScope(w)).sort((a, b) => a - b);
+  const provisional = completedWks.length === 0;
+  const targetWks = provisional ? [curWk] : completedWks;
+
+  const totals = {};
+  targetWks.forEach(wk => {
+    const wkMap = Object.assign({}, allH[wk] || {});
+    if (wk === curWk) {
+      const myLg = getMyLeagueStats(S());
+      wkMap[myS] = Object.assign({}, wkMap[myS] || {}, { slug: myS, name: DUO.me || P.defaultName, rel: myLg.cur.rel, xp: myLg.cur.xp, km: myLg.cur.km, trades: myLg.cur.trades });
+    }
+    const wkList = Object.entries(wkMap)
+      .filter(([sl, r]) => r && r.name && !(LEAGUE.removed && LEAGUE.removed[sl]) && ((+r.rel || 0) > 0 || (+r.xp || 0) > 0))
+      .map(([sl, r]) => ({ sl, name: r.name, rel: +r.rel || 0, xp: +r.xp || 0, tr: +r.trades || 0, km: +r.km || 0 }))
+      .sort((a, b) => (b.rel - a.rel) || (b.xp - a.xp));
+
+    wkList.forEach((entry, idx) => {
+      const pts = SEASON_PTS[idx] || 0;
+      const liveP = players[entry.sl] || {};
+      const rec = totals[entry.sl] = totals[entry.sl] || {
+        slug: entry.sl, name: liveP.name || entry.name,
+        gender: liveP.gender || (entry.sl === myS && P.isMidina ? 'f' : 'm'),
+        lv: +liveP.lv || (entry.sl === myS ? S().lv : 1),
+        photo: liveP.photo || (entry.sl === myS ? ((D.p && D.p.photo) || '') : ''),
+        pts: 0, wins: 0, podiums: 0, wks: 0, isMe: entry.sl === myS
+      };
+      rec.pts += pts;
+      if (idx === 0) rec.wins++;
+      if (idx < 3) rec.podiums++;
+      rec.wks++;
+    });
+  });
+
+  const rows = Object.values(totals).sort((a, b) => (b.pts - a.pts) || (b.wins - a.wins) || (b.podiums - a.podiums));
+  return {
+    rows, provisional, weeksCount: targetWks.length,
+    label: lgSeasonScope === 'y' ? `Temporada ${yr}` : `Q${curQ} · ${yr}`
+  };
+}
+
+async function ensureSeasonHistoryLoaded() {
+  if (Object.keys(LEAGUE.allHist || {}).length > 2) return;
+  const fbUrl = DUO.url || DEFAULT_FB_URL;
+  if (!fbUrl) return;
+  try {
+    const raw = await fbJson(`${fbUrl}/rooms/${LEAGUE_ROOM}/history.json`);
+    if (raw && typeof raw === 'object') {
+      LEAGUE.allHist = raw;
+      const restBox = $('#leagueRestWrap');
+      if (V === 'a' && arenaTab === 'league' && lgSub === 'rank' && restBox) restBox.innerHTML = vLeagueRestHTML();
+    }
+  } catch (e) {}
+}
+
+function renderSeasonTableHTML() {
+  const st = computeLeagueSeasonRows();
+  const maxPts = Math.max(1, ...st.rows.map(r => r.pts || 0));
+  const medals = ['🥇', '🥈', '🥉'];
+  return `<div class="c col">
+    <div class="row-between">
+      <div>
+        <b class="t-gold">🏆 Tabela da Temporada · ${esc(st.label)}</b>
+        <div class="t-xxs t-dim">${st.provisional ? 'Provisório (1.ª semana em curso)' : `${st.weeksCount} ${st.weeksCount === 1 ? 'semana concluída' : 'semanas concluídas'}`} · 1.º=10 · 2.º=7 · 3.º=5 · 4.º=3 · 5.º=1 pt</div>
+      </div>
+      <div class="row shrink0" style="gap:4px">
+        <button class="btn-xs ${lgSeasonScope === 'q' ? 'b' : 'g'}" onclick="lgSeasonScope='q';R()">Trim.</button>
+        <button class="btn-xs ${lgSeasonScope === 'y' ? 'b' : 'g'}" onclick="lgSeasonScope='y';R()">Ano</button>
+      </div>
+    </div>
+    ${st.rows.length ? st.rows.map((r, idx) => {
+      const pct = Math.min(100, Math.round((r.pts / maxPts) * 100));
+      return `<button type="button" class="lg-rank-row lg-rank-btn ${r.isMe ? 'lg-me' : ''} ${idx === 0 && r.pts > 0 ? 'lg-p1' : ''}" onclick="openVisitHeroModal('league','${jsEsc(r.slug)}')">
+        <div class="row-between" style="width:100%">
+          <div class="row" style="gap:7px;min-width:0">
+            <span class="lg-rank-pos">${medals[idx] || (idx + 1)}</span>
+            ${renderMiniAvatarHTML(r.gender, r.lv, 30, r.photo)}
+            <div class="tl" style="min-width:0">
+              <div class="fw-b t-sm trunc">${esc(r.name)}${r.isMe ? ' <span class="t-acc t-xxs">(Tu)</span>' : ''}</div>
+              <div class="t-xxs t-dim">${r.wins}× 🥇 · ${r.podiums} pódios · ${r.wks} sem.</div>
+            </div>
+          </div>
+          <b class="hud-font num ${idx === 0 ? 't-gold' : 't-acc'} shrink0">${r.pts} pts</b>
+        </div>
+        <div class="lg-bar-track" style="width:100%"><div class="lg-bar-fill ${idx === 0 ? 'gold' : ''}" style="width:${pct}%"></div></div>
+      </button>`;
+    }).join('') : `<div class="subbox t-xs t-mut tc">Ainda sem pontos registados nesta temporada.</div>`}
+  </div>`;
+}
+
+/* Jornal Semanal da Liga (Resumo de Segunda-feira) */
+function buildWeeklyGazetteData() {
+  const curWk = wkn(dnum(td()));
+  const prevWk = curWk - 1;
+  const hMap = Object.assign({}, (LEAGUE.hist && LEAGUE.hist[prevWk]) || (LEAGUE.allHist && LEAGUE.allHist[prevWk]) || {});
+  const myS = getMySlug();
+  const s = S(), myLg = getMyLeagueStats(s);
+  if (!hMap[myS] && (myLg.prev.trades > 0 || myLg.prev.rel > 0)) {
+    hMap[myS] = { slug: myS, name: DUO.me || P.defaultName, ...myLg.prev };
+  }
+  const players = LEAGUE.players || {};
+  const list = Object.entries(hMap)
+    .filter(([sl, r]) => r && r.name && !(LEAGUE.removed && LEAGUE.removed[sl]) && ((+r.rel || 0) > 0 || (+r.trades || 0) > 0))
+    .map(([sl, r]) => {
+      const lp = players[sl] || {};
+      return {
+        slug: sl, name: lp.name || r.name, gender: lp.gender || r.gender || 'm',
+        lv: +lp.lv || +r.lv || 1, photo: lp.photo || '',
+        rel: +r.rel || 0, xp: +r.xp || 0, km: +r.km || 0, tr: +r.trades || 0
+      };
+    })
+    .sort((a, b) => (b.rel - a.rel) || (b.xp - a.xp));
+
+  const champ = list[0] || null;
+  const topKm = list.filter(x => x.km > 0).sort((a, b) => b.km - a.km)[0] || null;
+  const topTr = list.filter(x => x.tr > 0).sort((a, b) => (b.tr - a.tr) || (b.rel - a.rel))[0] || null;
+  const myIdx = list.findIndex(x => x.slug === myS);
+  const myPts = myIdx >= 0 ? (SEASON_PTS[myIdx] || 0) : 0;
+
+  const duelWins = [];
+  Object.values(LEAGUE.prevDuels || {}).forEach(d => {
+    if (!d || d.status !== 'active') return;
+    const mode = (d.mode && DUEL_MODES[d.mode]) ? d.mode : 'rel';
+    const aR = hMap[d.fromSlug] || {}, bR = hMap[d.toSlug] || {};
+    const aV = mode === 'km' ? (+aR.km || 0) : mode === 'tr' ? (+aR.trades || 0) : (+aR.rel || 0);
+    const bV = mode === 'km' ? (+bR.km || 0) : mode === 'tr' ? (+bR.trades || 0) : (+bR.rel || 0);
+    if (aV === 0 && bV === 0) return;
+    const win = Math.abs(aV - bV) < 0.05 ? 'Empate' : (aV > bV ? d.fromName : d.toName);
+    duelWins.push({ from: d.fromName, to: d.toName, win, mode: DUEL_MODES[mode], stake: +d.stake || 0 });
+  });
+
+  const w0 = dstr(prevWk * 7 - 3), w6 = dstr(prevWk * 7 + 3);
+  return { prevWk, rangeTxt: `${fd(w0)} – ${fd(w6)}`, list, champ, topKm, topTr, myPos: myIdx >= 0 ? myIdx + 1 : 0, myPts, duelWins };
+}
+
+function shareWeeklyGazette() {
+  const g = buildWeeklyGazetteData();
+  if (!g.champ) return toast('Ainda sem dados da semana passada para partilhar.');
+  const lines = [
+    `📰 *JORNAL SEMANAL · GYM RPG* (${g.rangeTxt})`,
+    `🥇 *Campeão da Semana:* ${g.champ.name} (${fm(g.champ.rel)}× esforço · ${g.champ.tr} treinos)`,
+    g.topKm ? `🏃 *Rei/Rainha do Asfalto:* ${g.topKm.name} (${fm(g.topKm.km)} km)` : '',
+    g.topTr ? `🏋️ *Mais Consistente:* ${g.topTr.name} (${g.topTr.tr} treinos)` : '',
+    g.duelWins.length ? `⚔️ *Duelos 1v1:* ${g.duelWins.map(d => `${d.from} vs ${d.to} → ${d.win}`).join(' | ')}` : '',
+    `🔥 Nova semana a rolar! Quem leva o pódio esta semana?`
+  ].filter(Boolean).join('\n');
+  if (navigator.share) {
+    navigator.share({ title: 'Jornal Semanal · GYM RPG', text: lines }).catch(() => {});
+  } else {
+    window.open('https://wa.me/?text=' + encodeURIComponent(lines), '_blank', 'noopener');
+  }
+}
+
+function openWeeklyLeagueGazette(auto) {
+  const g = buildWeeklyGazetteData();
+  if (!g.list.length) {
+    if (!auto) toast('Ainda não há resultados da semana passada para o Jornal.');
+    return;
+  }
+  lss(GAZETTE_SEEN_KEY, String(g.prevWk));
+  const old = $('#gazetteModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'gazetteModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:420px;max-height:88vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-gold fw-b">📰 EDIÇÃO DE SEGUNDA-FEIRA</div>
+        <div class="t-lg fw-b hud-font">Jornal Semanal da Liga</div>
+        <div class="t-xxs t-dim">${esc(g.rangeTxt)} · ${g.list.length} atletas em prova</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('gazetteModal').remove()">✕</button>
+    </div>
+
+    ${g.champ ? `<div class="subbox col-sm" style="border-color:rgba(255,209,102,0.55);background:rgba(255,209,102,0.08)">
+      <div class="t-xxs upper t-gold fw-b">🥇 Campeão da Semana (+10 pts Temporada)</div>
+      <div class="row" style="gap:9px">
+        ${renderMiniAvatarHTML(g.champ.gender, g.champ.lv, 40, g.champ.photo)}
+        <div class="f1" style="min-width:0">
+          <div class="t-sm fw-b hud-font trunc">${esc(g.champ.name)}</div>
+          <div class="t-xs t-acc num">${fm(g.champ.rel)}× esforço · ${g.champ.tr} treinos · ${fx(g.champ.xp)} XP</div>
+        </div>
+      </div>
+    </div>` : ''}
+
+    <div class="g2">
+      ${g.topKm ? `<div class="subbox col-sm">
+        <span class="t-xxs t-dim">🏃 Mais Corrida</span>
+        <b class="t-xs trunc">${esc(g.topKm.name)}</b>
+        <span class="t-xs t-acc num fw-b">${fm(g.topKm.km)} km</span>
+      </div>` : ''}
+      ${g.topTr ? `<div class="subbox col-sm">
+        <span class="t-xxs t-dim">🏋️ Mais Treinos</span>
+        <b class="t-xs trunc">${esc(g.topTr.name)}</b>
+        <span class="t-xs t-soft num fw-b">${g.topTr.tr} treinos</span>
+      </div>` : ''}
+    </div>
+
+    ${g.duelWins.length ? `<div class="subbox col-sm">
+      <b class="t-xs t-gold">⚔️ Resultados dos Duelos 1v1</b>
+      ${g.duelWins.map(d => `<div class="t-xs">${d.mode.ico} ${esc(d.from)} vs ${esc(d.to)} → <b class="t-acc">${esc(d.win)}</b>${d.stake ? ` <span class="t-gold t-xxs">(🪙 ${d.stake} XP)</span>` : ''}</div>`).join('')}
+    </div>` : ''}
+
+    ${g.myPos > 0 ? `<div class="subbox row-between t-xs" style="border-color:var(--border-hi)">
+      <span>A tua classificação: <b class="t-acc">#${g.myPos}</b></span>
+      <b class="t-gold num">+${g.myPts} pts Temporada</b>
+    </div>` : ''}
+
+    <div class="g2 mt1">
+      <button type="button" class="g btn-sm" onclick="shareWeeklyGazette()">📲 Partilhar</button>
+      <button type="button" class="b btn-sm" onclick="document.getElementById('gazetteModal').remove()">🔥 Nova Semana!</button>
+    </div>
+  </div>`;
+  document.body.append(o);
+}
+
+function chkMondayGazette() {
+  if (isOnboardingNeeded() || !LEAGUE.enabled || hasOpenModal()) return;
+  const curWk = wkn(dnum(td()));
+  const prevWk = curWk - 1;
+  if (lsg(GAZETTE_SEEN_KEY) === String(prevWk)) return;
+  const g = buildWeeklyGazetteData();
+  if (g.list.length >= 2) {
+    openWeeklyLeagueGazette(true);
+  }
 }
 
 /* ===== LIGA DE AMIGOS (SEG–DOM, RANKING INDIVIDUAL, CASAL VS CASAL & FEED) ===== */
@@ -11916,12 +12731,16 @@ function computeLeagueRangeStats(s, dStart, dEnd, ymFilter) {
   const bm = bossMult();
   let volRaw = 0, cardioEq = 0, km = 0, xp = 0, dmg = 0;
 
+  const mbFuryMap = (LEAGUE && LEAGUE.megaboss && LEAGUE.megaboss.furyDays && ymFilter && LEAGUE.megaboss.furyDays[ymFilter]) || {};
+  const todayFuryOn = ymFilter && getGuildFuryState(s).active;
+  const todayStrL = td();
   ss.forEach(x => {
     const sKg = swt(x);
     km += extractRunMetrics(x.ex).km;
     const gx = s.sx.get(x) || {};
+    const furyMult = (ymFilter && (mbFuryMap[x.d] || (todayFuryOn && x.d === todayStrL))) ? 1.15 : 1;
     xp += Math.round((gx.x || 0) * bm);
-    dmg += Math.round(((gx.x || 0) + (gx.prCrit || 0)) * bm);
+    dmg += Math.round(((gx.x || 0) + (gx.prCrit || 0)) * bm * furyMult);
     (x.ex || []).forEach(e => {
       const n = nz(e.n);
       const isSpecialCardio = (n === 'cooper' || n.includes('cooper')) || (P.specialCardioXP && (n.includes('3.1') || n.includes('3,1')));
@@ -11956,9 +12775,12 @@ function getMyLeagueStats(s) {
   const T = dnum(td()), wk = wkn(T), w0 = wk * 7 - 3, curYM = td().slice(0, 7);
   const cur = computeLeagueRangeStats(s, w0, w0 + 6, null);
   const duel = computeLeagueRangeStats(s, w0, w0 + 4, null);
+  const wknd = computeLeagueRangeStats(s, w0 + 5, w0 + 6, null);
   const prev = computeLeagueRangeStats(s, w0 - 7, w0 - 1, null);
   const mo = computeLeagueRangeStats(s, 0, 0, curYM);
-  return { wk, prevWk: wk - 1, ym: curYM, cur, duel, prev, mo };
+  const todayStr = td();
+  const todayTr = (D.ss.some(x => x && x.d === todayStr) || (D.races || []).some(r => r && +r.sec > 0 && r.d === todayStr)) ? 1 : 0;
+  return { wk, prevWk: wk - 1, ym: curYM, cur, duel, wknd, prev, mo, todayD: todayStr, todayTr };
 }
 
 function getCurWkRankSnapshot(sObj, playersObj) {
@@ -12002,7 +12824,9 @@ async function leaguePush(ns, g, s1, customEv) {
     lv: s1.lv, rank: s1.t, title: D.p.title || '', xp: Math.round(s1.xp), stk: s1.stk,
     coupleRoom: cRoom, coupleLabel: cLabel,
     wk: st.wk, wkRel: st.cur.rel, wkXP: st.cur.xp, wkKm: st.cur.km, wkTrades: st.cur.trades,
-    wkDuelRel: st.duel.rel, wkDuelTrades: st.duel.trades,
+    wkDuelRel: st.duel.rel, wkDuelKm: st.duel.km, wkDuelTrades: st.duel.trades,
+    wkndTr: st.wknd.trades, wkndDmg: st.wknd.dmg, wkndKm: st.wknd.km,
+    todayD: st.todayD, todayTr: st.todayTr,
     mo: st.ym, moRel: st.mo.rel, moXP: st.mo.xp, moDmg: st.mo.dmg, moKm: st.mo.km, moTrades: st.mo.trades,
     appVer: APP_VER,
     uid: FBA.uid || '',
@@ -12135,7 +12959,7 @@ async function leaguePoll(force) {
 
     // Leitura cirúrgica em paralelo (NUNCA baixa /backups/ de nenhum amigo!)
     const curWk = wkn(dnum(td()));
-    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw, bcRaw, invRaw] = await Promise.all([
+    const [playersRaw, eventsRaw, revRaw, curHistRaw, prevHistRaw, removedRaw, mbRaw, duelsRaw, prevDuelsRaw, bcRaw, invRaw] = await Promise.all([
       fbJson(`${base}/players.json`),
       fbJson(`${base}/events.json`),
       fbJson(`${base}/meta/rev.json`),
@@ -12144,6 +12968,7 @@ async function leaguePoll(force) {
       fbJson(`${base}/meta/removed.json`),
       fbJson(`${base}/megaboss.json`),
       fbJson(`${base}/meta/duels/${curWk}.json`),
+      fbJson(`${base}/meta/duels/${curWk - 1}.json`),
       fbJson(`${base}/meta/broadcast.json`),
       fbJson(`${base}/meta/inviteCode.json`)
     ]);
@@ -12156,7 +12981,7 @@ async function leaguePoll(force) {
 
     const prevFeedTs = LEAGUE.feed && LEAGUE.feed[0] ? +LEAGUE.feed[0].ts : 0;
     const prevPCount = Object.keys(LEAGUE.players || {}).length;
-    const mkLgRxSig = arr => (arr || []).slice(0, 12).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}`).join('|');
+    const mkLgRxSig = arr => (arr || []).slice(0, 12).map(e => `${e && e.ts}:${JSON.stringify((e && e.rx) || {})}:${JSON.stringify((e && e.notes) || {})}`).join('|');
     const mkLgPhotoSig = obj => Object.entries(obj || {}).map(([k, p]) => `${k}:${p && p.photo ? p.photo.length : 0}:${p && p.photo ? p.photo.slice(-12) : ''}`).join('|');
     const prevPhotoSig = mkLgPhotoSig(LEAGUE.players);
     const prevRxSig = mkLgRxSig(LEAGUE.feed);
@@ -12169,6 +12994,7 @@ async function leaguePoll(force) {
     LEAGUE.players = playersRaw || {};
     LEAGUE.removed = (removedRaw && typeof removedRaw === 'object') ? removedRaw : {};
     LEAGUE.duels = (duelsRaw && typeof duelsRaw === 'object') ? duelsRaw : {};
+    LEAGUE.prevDuels = (prevDuelsRaw && typeof prevDuelsRaw === 'object') ? prevDuelsRaw : {};
     const prevBcId = (LEAGUE.broadcast && LEAGUE.broadcast.id) || '';
     LEAGUE.broadcast = (bcRaw && typeof bcRaw === 'object' && bcRaw.msg) ? bcRaw : null;
     const newBcId = (LEAGUE.broadcast && LEAGUE.broadcast.id) || '';
@@ -12243,6 +13069,19 @@ async function leaguePoll(force) {
     // Inicializa/congela o Mega-Boss do mês atual (a partir de 2027-01) e trata fuga do mês anterior
     await syncMegaBossLifecycle(base);
 
+    // Fúria da Guilda: regista o dia atual em megaboss/furyDays se atingiu a meta diária
+    try {
+      const fSt = getGuildFuryState(S());
+      const curFMap = (LEAGUE.megaboss && LEAGUE.megaboss.furyDays && LEAGUE.megaboss.furyDays[curYM]) || {};
+      if (fSt.active && !curFMap[fSt.todayStr]) {
+        fetch(`${base}/megaboss/furyDays/${curYM}/${fSt.todayStr}.json`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(true)
+        }).then(() => bumpRoomRev(base)).catch(() => {});
+        LEAGUE.megaboss.furyDays = LEAGUE.megaboss.furyDays || {};
+        LEAGUE.megaboss.furyDays[curYM] = Object.assign({}, curFMap, { [fSt.todayStr]: true });
+      }
+    } catch (e) {}
+
     // Reversão automática do Mega-Boss Mensal (caso edição/eliminação de treino devolva HP ao Boss)
     try {
       if (curYM >= MEGA_START_YM && !_claimingMB && !_rollingBackMB) {
@@ -12312,6 +13151,7 @@ async function leaguePoll(force) {
     }
     saveLeagueCache();
     if (V === 'd' && isAdminOwner() && force) R();
+    if (new Date().getDay() === 1 && !document.hidden) setTimeout(chkMondayGazette, 600);
     renderBnav();
   } catch (e) {}
 }
@@ -12629,7 +13469,11 @@ function computeMegaBossState(sObj) {
     contributors.sort((a, b) => (b.dmg - a.dmg) || (b.tr - a.tr));
   }
 
-  const totalDmg = isPreSeason ? 0 : contributors.reduce((a, c) => a + c.dmg, 0);
+  const rgBonusTotal = isPreSeason ? 0 : Object.entries(mb.redGates || {}).reduce((acc, [k, v]) => {
+    if (v && (v.ym === ym || k.startsWith(ym + '_'))) return acc + (+v.bonusDmg || 0);
+    return acc;
+  }, 0);
+  const totalDmg = isPreSeason ? 0 : (contributors.reduce((a, c) => a + c.dmg, 0) + rgBonusTotal);
   const hp = isPreSeason ? maxHP : Math.max(0, maxHP - totalDmg);
   const dead = !isPreSeason && hp === 0;
   const enraged = !isPreSeason && !dead && (hp / maxHP) < 0.25;
@@ -13252,10 +14096,59 @@ function renderVisitDuelBtnHTML(peerSlug, peerName) {
   if (dow === 6 || dow === 0) {
     return `<div class="t-xxs t-mut tc">⚔️ Novos duelos 1v1 abrem na Segunda-feira (Seg–Sex).</div>`;
   }
-  return `<button class="g btn-sm btn-full" style="border-color:rgba(255,209,102,0.48);color:var(--gold)" onclick="leagueChallengeDuel('${jsEsc(peerSlug)}','${jsEsc(peerName)}')">⚔️ Desafiar ${esc(peerName)} para Duelo 1v1 (Seg–Sex)</button>`;
+  return `<button class="g btn-sm btn-full" style="border-color:rgba(255,209,102,0.48);color:var(--gold)" onclick="openDuelChallengeModal('${jsEsc(peerSlug)}','${jsEsc(peerName)}')">⚔️ Desafiar ${esc(peerName)} para Duelo 1v1</button>`;
 }
 
-async function leagueChallengeDuel(toSlug, toName) {
+let _duelDraft = { toSlug: '', toName: '', mode: 'rel', stake: 0 };
+
+function openDuelChallengeModal(toSlug, toName) {
+  _duelDraft = { toSlug, toName, mode: 'rel', stake: 0 };
+  const old = $('#duelChalModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'duelChalModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:410px">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-gold fw-b">⚔️ Lançar Desafio 1v1 (Seg–Sex)</div>
+        <div class="t-lg fw-b hud-font">Tu vs ${esc(toName)}</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('duelChalModal').remove()">✕</button>
+    </div>
+    <div id="duelChalBody" class="col"></div>
+  </div>`;
+  document.body.append(o);
+  renderDuelChallengeModalBody();
+}
+
+function renderDuelChallengeModalBody() {
+  const body = $('#duelChalBody');
+  if (!body) return;
+  const mObj = DUEL_MODES[_duelDraft.mode] || DUEL_MODES.rel;
+  body.innerHTML = `
+    <div class="col-sm">
+      <span class="t-xxs upper t-dim fw-b">1. Escolhe a Modalidade</span>
+      <div class="g3">
+        ${Object.values(DUEL_MODES).map(m => `<button type="button" class="btn-xs btn-sq ${_duelDraft.mode === m.id ? 'b' : 'g'}" onclick="_duelDraft.mode='${m.id}';renderDuelChallengeModalBody()">${m.ico} ${m.name}</button>`).join('')}
+      </div>
+      <div class="t-xxs t-dim mt1">${esc(mObj.desc)}</div>
+    </div>
+    <div class="col-sm">
+      <span class="t-xxs upper t-dim fw-b">2. Aposta de XP (Opcional)</span>
+      <div class="g3">
+        ${DUEL_STAKES.map(st => `<button type="button" class="btn-xs btn-sq ${_duelDraft.stake === st ? 'b' : 'g'}" onclick="_duelDraft.stake=${st};renderDuelChallengeModalBody()">${st === 0 ? '🤝 Amigável' : `🪙 ${st} XP`}</button>`).join('')}
+      </div>
+      <div class="t-xxs t-mut mt1">${_duelDraft.stake > 0 ? `Vencedor ganha <b>+${100 + _duelDraft.stake} XP</b> · Derrotado perde <b>−${_duelDraft.stake} XP</b>.` : 'Sem risco: vencedor ganha +100 XP · honra (2+ treinos) ganha +30 XP.'}</div>
+    </div>
+    <div class="row mt2">
+      <button type="button" class="g btn-sm f1" onclick="document.getElementById('duelChalModal').remove()">Cancelar</button>
+      <button type="button" class="b btn-sm f1" onclick="leagueChallengeDuel(_duelDraft.toSlug,_duelDraft.toName,_duelDraft.mode,_duelDraft.stake)">⚔️ Enviar Desafio</button>
+    </div>`;
+}
+
+async function leagueChallengeDuel(toSlug, toName, mode, stake) {
   const fbUrl = DUO.url || DEFAULT_FB_URL;
   if (!fbUrl || !toSlug) return;
   const myS = getMySlug();
@@ -13263,8 +14156,10 @@ async function leagueChallengeDuel(toSlug, toName) {
   if (toSlug === myS) return;
   const curWk = wkn(dnum(td()));
   const dId = makeDuelId(myS, toSlug);
+  const dMode = (mode && DUEL_MODES[mode]) ? mode : 'rel';
+  const dStake = DUEL_STAKES.includes(+stake) ? (+stake) : 0;
   const duel = {
-    id: dId, wk: curWk,
+    id: dId, wk: curWk, mode: dMode, stake: dStake,
     fromSlug: myS, fromName: me,
     toSlug, toName: toName || toSlug,
     status: 'pending', ts: Date.now()
@@ -13278,10 +14173,13 @@ async function leagueChallengeDuel(toSlug, toName) {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(duel)
     });
     bumpRoomRev(base);
-    sendUserPush(toSlug, '⚔️ Desafio 1v1 na Liga!', `${me} desafiou-te para um Duelo 1v1 esta semana (Seg–Sex)! Entra na Liga de Amigos para aceitar.`);
+    const mLbl = DUEL_MODES[dMode];
+    const sTxt = dStake > 0 ? ` com aposta de ${dStake} XP` : '';
+    sendUserPush(toSlug, '⚔️ Desafio 1v1 na Liga!', `${me} desafiou-te em ${mLbl.ico} ${mLbl.name}${sTxt} (Seg–Sex)! Entra na Liga para aceitar.`);
   } catch (e) {}
+  const cm = $('#duelChalModal'); if (cm) cm.remove();
   closeVisitHeroModal();
-  toast(`⚔️ Desafio 1v1 enviado a ${toName}!`);
+  toast(`⚔️ Desafio 1v1 (${DUEL_MODES[dMode].name}) enviado a ${toName}!`);
   const restBox = $('#leagueRestWrap');
   if (restBox) restBox.innerHTML = vLeagueRestHTML();
 }
@@ -13340,17 +14238,21 @@ function leagueClaimDuel(dId, wk, outcome, xpGain) {
   if (outcome === 'w') D.duelRec.w = (+D.duelRec.w || 0) + 1;
   else if (outcome === 'l') D.duelRec.l = (+D.duelRec.l || 0) + 1;
   else D.duelRec.t = (+D.duelRec.t || 0) + 1;
-  if (+xpGain > 0) D.px = (+D.px || 0) + (+xpGain);
+  const delta = Math.round(+xpGain || 0);
+  if (delta !== 0) D.px = Math.max(0, (+D.px || 0) + delta);
+  D.pxTs = Date.now();
   save();
   flushCloudNow();
   const sNow = S();
   leaguePush(null, null, sNow);
   if (typeof playVictoryFanfare === 'function') playVictoryFanfare(outcome === 'w');
   toast(outcome === 'w'
-    ? `🏆 Vitória no Duelo 1v1! +${xpGain} XP (${D.duelRec.w}V–${D.duelRec.l}D)`
+    ? `🏆 Vitória no Duelo 1v1! +${delta} XP (${D.duelRec.w}V–${D.duelRec.l}D)`
     : outcome === 't'
-      ? `🤝 Empate no Duelo 1v1! +${xpGain} XP`
-      : `💪 Honra no Duelo 1v1! +${xpGain} XP pelo esforço`);
+      ? `🤝 Empate no Duelo 1v1!${delta > 0 ? ` +${delta} XP` : ''}`
+      : delta < 0
+        ? `⚔️ Duelo perdido (${delta} XP da aposta). Vingança na próxima semana!`
+        : `💪 Honra no Duelo 1v1!${delta > 0 ? ` +${delta} XP pelo esforço` : ''}`);
   const restBox = $('#leagueRestWrap');
   if (restBox) restBox.innerHTML = vLeagueRestHTML();
   renderBnav();
@@ -13367,12 +14269,13 @@ function renderLeagueDuelsHTML() {
   const s = S(), myLg = getMyLeagueStats(s);
   const dow = new Date().getDay(), weekEnded = (dow === 6 || dow === 0);
   const getP = slug => {
-    if (slug === myS) return { gender: P.isMidina ? 'f' : 'm', lv: s.lv, photo: (D.p && D.p.photo) || '', rel: myLg.duel.rel, tr: myLg.duel.trades };
+    if (slug === myS) return { gender: P.isMidina ? 'f' : 'm', lv: s.lv, photo: (D.p && D.p.photo) || '', rel: myLg.duel.rel, km: myLg.duel.km, tr: myLg.duel.trades };
     const p = (LEAGUE.players && LEAGUE.players[slug]) || {};
     const onWk = +p.wk === curWk;
     const relVal = onWk ? (p.wkDuelRel != null ? (+p.wkDuelRel || 0) : (+p.wkRel || 0)) : 0;
+    const kmVal = onWk ? (p.wkDuelKm != null ? (+p.wkDuelKm || 0) : (+p.wkKm || 0)) : 0;
     const trVal = onWk ? (p.wkDuelTrades != null ? (+p.wkDuelTrades || 0) : (+p.wkTrades || 0)) : 0;
-    return { gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', rel: relVal, tr: trVal };
+    return { gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', rel: relVal, km: kmVal, tr: trVal };
   };
 
   const visible = all
@@ -13391,11 +14294,17 @@ function renderLeagueDuelsHTML() {
     </div>
     ${visible.length ? visible.map(d => {
       const isMeFrom = d.fromSlug === myS, isMeTo = d.toSlug === myS;
+      const mObj = DUEL_MODES[d.mode] || DUEL_MODES.rel;
+      const stake = +d.stake || 0;
+      const modePill = `<span class="duel-mode-tag">${mObj.ico} ${mObj.name}${stake > 0 ? ` · 🪙 ${stake} XP` : ''}</span>`;
       if (d.status === 'pending') {
         if (isMeTo) {
           return `<div class="duel-card duel-pending">
-            <div class="t-xs fw-b t-gold">⚔️ ${esc(d.fromName)} desafiou-te para um Duelo 1v1!</div>
-            <div class="t-xxs t-dim">Vencedor ganha <b>+100 XP</b> · Honra (2+ treinos): <b>+30 XP</b>.</div>
+            <div class="row-between">
+              <div class="t-xs fw-b t-gold">⚔️ ${esc(d.fromName)} desafiou-te!</div>
+              ${modePill}
+            </div>
+            <div class="t-xxs t-dim">${stake > 0 ? `Aposta: vencedor ganha <b>+${100 + stake} XP</b> · derrotado perde <b>−${stake} XP</b>.` : 'Vencedor ganha <b>+100 XP</b> · Honra (2+ treinos): <b>+30 XP</b>.'}</div>
             <div class="g2 mt1">
               <button class="b btn-xs" onclick="leagueAcceptDuel('${jsEsc(d.id)}')">✅ Aceitar</button>
               <button class="g btn-xs btn-danger" onclick="leagueDeclineDuel('${jsEsc(d.id)}')">❌ Recusar</button>
@@ -13404,7 +14313,7 @@ function renderLeagueDuelsHTML() {
         }
         return `<div class="duel-card duel-pending">
           <div class="row-between t-xs">
-            <span class="t-gold fw-b">⏳ Desafio enviado a ${esc(d.toName)}</span>
+            <span class="t-gold fw-b">⏳ Desafio a ${esc(d.toName)} ${modePill}</span>
             <button class="g btn-xs" onclick="leagueDeclineDuel('${jsEsc(d.id)}')">Cancelar</button>
           </div>
         </div>`;
@@ -13415,22 +14324,29 @@ function renderLeagueDuelsHTML() {
       const rSlug = isMeTo ? d.fromSlug : d.toSlug;
       const rName = isMeTo ? d.fromName : d.toName;
       const lP = getP(lSlug), rP = getP(rSlug);
-      const tot = lP.rel + rP.rel;
-      const lPct = tot > 0 ? Math.min(92, Math.max(8, Math.round((lP.rel / tot) * 100))) : 50;
-      const isTie = Math.abs(lP.rel - rP.rel) < 0.05;
-      const winTxt = isTie ? '🤝 Empate' : lP.rel > rP.rel ? `🏆 ${esc(lName)}` : `🏆 ${esc(rName)}`;
+      const lVal = mObj.id === 'km' ? lP.km : mObj.id === 'tr' ? lP.tr : lP.rel;
+      const rVal = mObj.id === 'km' ? rP.km : mObj.id === 'tr' ? rP.tr : rP.rel;
+      const fmtDV = v => mObj.id === 'km' ? `${fm(v)} km` : mObj.id === 'tr' ? `${v} tr` : `${fm(v)}×`;
+      const tot = lVal + rVal;
+      const lPct = tot > 0 ? Math.min(92, Math.max(8, Math.round((lVal / tot) * 100))) : 50;
+      const isTie = Math.abs(lVal - rVal) < 0.05;
+      const winTxt = isTie ? '🤝 Empate' : lVal > rVal ? `🏆 ${esc(lName)}` : `🏆 ${esc(rName)}`;
 
       let claimBtn = '';
       if (weekEnded && (isMeFrom || isMeTo)) {
         const cKey = `${curWk}|${d.id}`;
         const claimed = !!(D.duelClaims && D.duelClaims[cKey]);
         if (claimed) {
-          claimBtn = `<div class="t-xxs t-acc tc fw-b mt1">✅ Duelo fechado e XP recolhido</div>`;
+          claimBtn = `<div class="t-xxs t-acc tc fw-b mt1">✅ Duelo fechado e XP liquidado</div>`;
         } else {
-          const iWon = !isTie && lP.rel > rP.rel;
+          const iWon = !isTie && lVal > rVal;
           const out = isTie ? 't' : iWon ? 'w' : 'l';
-          const xpVal = iWon ? 100 : (isTie ? (lP.tr >= 2 ? 50 : 0) : (lP.tr >= 2 ? 30 : 0));
-          const lbl = iWon ? '🎁 Reclamar Vitória (+100 XP)' : isTie ? (xpVal ? '🤝 Reclamar Empate (+50 XP)' : '🤝 Fechar Empate') : (xpVal ? '💪 Reclamar Honra (+30 XP)' : '📋 Registar Resultado');
+          const xpVal = iWon ? (100 + stake) : (isTie ? (lP.tr >= 2 ? 50 : 0) : (stake > 0 ? -stake : (lP.tr >= 2 ? 30 : 0)));
+          const lbl = iWon
+            ? `🎁 Reclamar Vitória (+${xpVal} XP)`
+            : isTie
+              ? (xpVal ? `🤝 Reclamar Empate (+${xpVal} XP)` : '🤝 Fechar Empate')
+              : (xpVal < 0 ? `🪙 Liquidar Aposta (${xpVal} XP)` : xpVal ? `💪 Reclamar Honra (+${xpVal} XP)` : '📋 Registar Resultado');
           claimBtn = `<button class="${iWon ? 'b' : 'g'} btn-xs btn-full mt1" onclick="leagueClaimDuel('${jsEsc(d.id)}',${curWk},'${out}',${xpVal})">${lbl}</button>`;
         }
       }
@@ -13446,8 +14362,9 @@ function renderLeagueDuelsHTML() {
           <div class="h2h-bar-mid"></div>
         </div>
         <div class="row-between t-xxs t-dim num">
-          <span>${fm(lP.rel)}× (${lP.tr} tr)</span>
-          <span>${fm(rP.rel)}× (${rP.tr} tr)</span>
+          <span>${fmtDV(lVal)}</span>
+          ${modePill}
+          <span>${fmtDV(rVal)}</span>
         </div>
         ${claimBtn}
       </div>`;
@@ -13562,7 +14479,7 @@ function vLeagueRestHTML() {
         <span class="t-xs num shrink0"><b class="t-gold">${fx(c.dmg)} dano</b> <span class="t-xxs t-dim">(${c.tr} tr)</span></span>
       </div>`).join('')}
     </div>` : '';
-    return dmgList + renderMegaBossMuralHTML(mbSt);
+    return renderGuildFuryAndRedGateHTML(mbSt) + dmgList + renderMegaBossMuralHTML(mbSt);
   }
 
   if (lgSub === 'feed') {
@@ -13603,26 +14520,33 @@ function vLeagueRestHTML() {
   }).sort((a, b) => (b[lgMetric] - a[lgMetric]) || (b.rel - a.rel));
   const maxCVal = Math.max(1, ...couples.map(c => c[lgMetric] || 0));
 
-  const pLabel = lgPeriod === 'wk' ? 'Semana Atual (Seg–Dom)' : lgPeriod === 'prev' ? 'Semana Passada (Seg–Dom)' : 'Mês Atual';
+  const pLabel = lgPeriod === 'wk' ? 'Semana Atual (Seg–Dom)' : lgPeriod === 'prev' ? 'Semana Passada (Seg–Dom)' : lgPeriod === 'season' ? 'Classificação de Temporada' : 'Mês Atual';
 
-  return `<div class="c col">
+  const headerCard = `<div class="c col">
     <div class="row-between">
       <div>
         <b class="t-gold">🏆 Liga de Amigos</b>
         <div class="t-xxs t-dim">${pLabel} · ${rows.length} ${rows.length === 1 ? 'atleta' : 'atletas'}</div>
       </div>
       <div class="row" style="gap:5px">
+        <button type="button" class="g btn-xs" onclick="openWeeklyLeagueGazette(false)" title="Jornal da semana passada">📰 Jornal</button>
         <button type="button" class="b btn-xs" onclick="inviteFriendWhatsApp()" title="Convidar amigo pelo WhatsApp">📲 Convidar</button>
         <button class="g btn-xs btn-sq" onclick="leaguePush(null,null,S()).then(()=>leaguePoll(true))" title="Atualizar Liga">🔄</button>
       </div>
     </div>
-    <div class="g3">
-      ${[['wk', 'Esta Semana'], ['prev', 'Sem. Passada'], ['mo', 'Este Mês']].map(([k, l]) => `<button class="day-btn ${lgPeriod === k ? 'b' : 'g'}" onclick="lgPeriod='${k}';R()">${l}</button>`).join('')}
+    <div class="g4">
+      ${[['wk', 'Semana'], ['prev', 'Passada'], ['mo', 'Mês'], ['season', '🏆 Temp.']].map(([k, l]) => `<button class="day-btn ${lgPeriod === k ? 'b' : 'g'}" onclick="lgPeriod='${k}';${k === 'season' ? 'ensureSeasonHistoryLoaded();' : ''}R()">${l}</button>`).join('')}
     </div>
-    <div class="row row-wrap" style="gap:5px">
+    ${lgPeriod !== 'season' ? `<div class="row row-wrap" style="gap:5px">
       ${[['rel', '⚖️ Esforço'], ['xp', '⚡ XP'], ['km', '🏃 Km'], ['tr', '🏋️ Treinos']].map(([k, l]) => `<button class="ex-type-chip ${lgMetric === k ? 'on' : ''}" onclick="lgMetric='${k}';R()">${l}</button>`).join('')}
-    </div>
-  </div>
+    </div>` : ''}
+  </div>`;
+
+  if (lgPeriod === 'season') {
+    return headerCard + renderSeasonTableHTML() + renderLeagueDuelsHTML();
+  }
+
+  return headerCard + `
 
   ${renderLeagueDuelsHTML()}
 
@@ -14429,6 +15353,7 @@ function smartMergeObjects(rd, L) {
     awake: Object.assign({}, rd.awake || {}, L.awake || {}),
     mbTitles: lPxTs > rPxTs ? Object.assign({}, L.mbTitles || {}) : rPxTs > lPxTs ? Object.assign({}, rd.mbTitles || {}) : Object.assign({}, rd.mbTitles || {}, L.mbTitles || {}),
     duelClaims: Object.assign({}, rd.duelClaims || {}, L.duelClaims || {}),
+    rgClaims: Object.assign({}, rd.rgClaims || {}, L.rgClaims || {}),
     duelRec: (L.duelRec && ((+L.duelRec.w || 0) + (+L.duelRec.l || 0) + (+L.duelRec.t || 0)) >= ((+(rd.duelRec && rd.duelRec.w) || 0) + (+(rd.duelRec && rd.duelRec.l) || 0) + (+(rd.duelRec && rd.duelRec.t) || 0))) ? L.duelRec : (rd.duelRec || { w: 0, l: 0, t: 0 }),
     cx: mergeCx(rd.cx, L.cx),
     exTypes: Object.assign({}, rd.exTypes || {}, L.exTypes || {}),
@@ -14444,7 +15369,7 @@ function replaceD(o, preserveEdit) {
   const prevRaceEdit = preserveEdit ? raceEditId : '';
   editIdx = -1; raceEditId = '';
   Object.keys(D).forEach(k => delete D[k]);
-  Object.assign(D, { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 }, awake: {} }, o);
+  Object.assign(D, { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, rgClaims: {}, duelRec: { w: 0, l: 0, t: 0 }, awake: {} }, o);
   if (!D.awake || typeof D.awake !== 'object') D.awake = {};
   if (!D.exTypes || typeof D.exTypes !== 'object') D.exTypes = {};
   if (!D.exNotes || typeof D.exNotes !== 'object') D.exNotes = {};
@@ -14455,6 +15380,7 @@ function replaceD(o, preserveEdit) {
   if (!D.mch || typeof D.mch !== 'object') D.mch = {};
   if (!D.mbTitles || typeof D.mbTitles !== 'object') D.mbTitles = {};
   if (!D.duelClaims || typeof D.duelClaims !== 'object') D.duelClaims = {};
+if (!D.rgClaims || typeof D.rgClaims !== 'object') D.rgClaims = {};
   if (!D.duelRec || typeof D.duelRec !== 'object') D.duelRec = { w: 0, l: 0, t: 0 };
   if (D.p) { delete D.p.refKg; delete D.p.peakLc; }
   if (D.duo && D.duo.url) { if (D.duo.url === LEGACY_BAD_FB_URL) D.duo.url = DEFAULT_FB_URL; DUO = Object.assign(DUO, D.duo); localStorage.setItem(DUO_KEY, JSON.stringify(DUO)); }
@@ -15050,7 +15976,7 @@ function vBkHistHtml() {
 }
 
 const out = t => { $('#io').value = t; $('#io').select(); };
-const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, awake: D.awake || {}, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
+const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, rgClaims: D.rgClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, awake: D.awake || {}, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
 const xc = () => out('data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n'));
 const cp = () => { const t = $('#io'); t.select(); try { navigator.clipboard.writeText(t.value).catch(() => document.execCommand('copy')); } catch (e) { document.execCommand('copy'); } toast('Copiado'); };
 const fl = i => { const r = new FileReader(); r.onload = () => imp(r.result); r.readAsText(i.files[0]); };
@@ -15074,6 +16000,7 @@ function imp(t) {
       if (o.awake && typeof o.awake === 'object') D.awake = Object.assign({}, D.awake || {}, o.awake);
       if (o.mbTitles && typeof o.mbTitles === 'object') D.mbTitles = Object.assign({}, D.mbTitles || {}, o.mbTitles);
       if (o.duelClaims && typeof o.duelClaims === 'object') D.duelClaims = Object.assign({}, D.duelClaims || {}, o.duelClaims);
+    if (o.rgClaims && typeof o.rgClaims === 'object') D.rgClaims = Object.assign({}, D.rgClaims || {}, o.rgClaims);
       if (o.duelRec && typeof o.duelRec === 'object') D.duelRec = o.duelRec;
       if (o.p && !D.p.kg) D.p = o.p;
       if (o.whDel) D.whDel = mergeDelMap(D.whDel, o.whDel);
