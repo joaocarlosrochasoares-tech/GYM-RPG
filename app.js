@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v10.3 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v11.0 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -116,15 +116,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v10.3';
+const APP_VER = 'v11.0';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Modo Sistema (Solo Leveling HUD) & Paleta Holográfica',
+  title: 'Motor de Planos do Sistema & Ginásio Rápido (v11.0)',
   items: [
-    '⚡ Novo Visual Sistema (Solo Leveling): cartões holográficos angulares com 4 cantoneiras HUD, scanlines subtis, botões técnicos, barras de XP/HP com ponta luminosa e alertas [ ! ] do Sistema.',
-    '💠 Nova paleta «Sistema» (Azul Holográfico #00d4ff) + «Monarca das Sombras» e «Red Gate» afinadas.',
-    '🎛️ Alterna a qualquer momento em ⚙️ Dados → Estilo & Paleta entre o Modo Sistema (Solo Leveling) e o Modo Clássico (arredondado).'
+    '✨ Gerador de Planos Personalizados: responde a 5 perguntas rápidas (objetivo, casa/ginásio, dias/semana, nível e preferências) e o Sistema monta um plano completo com botão 🔄 Trocar para escolher equivalentes.',
+    '📋 Colar Plano em Texto: cola um treino do WhatsApp, Notas ou PT (ex: Supino 4x10) e a app importa dias, exercícios e séries automaticamente.',
+    '⚡ Ginásio Rápido: sugestões automáticas ao escrever, cargas da última sessão como referência por série, botão 📋 Copiar última sessão (1 toque), 🔄 Trocar exercício só hoje e reordenar exercícios (↑/↓).'
   ]
 };
 
@@ -134,12 +134,20 @@ let PL = P.plans;
 let RK2 = P.ranks;
 
 function getDays() {
-  if (P.customPlans && D && D.plans && Array.isArray(D.plans.days) && D.plans.days.length) return D.plans.days;
+  if (D && D.plans && Array.isArray(D.plans.days) && D.plans.days.length) return D.plans.days;
   return DN;
 }
 function getPlanMap() {
-  if (P.customPlans && D && D.plans && D.plans.map && typeof D.plans.map === 'object') return D.plans.map;
+  if (D && D.plans && D.plans.map && typeof D.plans.map === 'object') return D.plans.map;
   return PL;
+}
+function getPlanSetCount(d, baseName, effName) {
+  const eff = effName || baseName;
+  if (D && D.plans && D.plans.sets && D.plans.sets[d] && +D.plans.sets[d][baseName] > 0) {
+    return Math.min(8, Math.max(1, Math.round(+D.plans.sets[d][baseName])));
+  }
+  if (isGenericCardioSlot(baseName) || car(eff)) return 1;
+  return 3;
 }
 function getPlanEx(d) {
   return (getPlanMap()[d] || []);
@@ -200,7 +208,7 @@ let lgSub = 'rank';   // 'raid' | 'rank' | 'feed'
 let lgPeriod = 'wk';  // 'wk' | 'prev' | 'mo'
 let lgMetric = 'rel'; // 'rel' | 'xp' | 'km' | 'tr'
 let nxType = 'weight';
-let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, rs = 0;
+let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, swapEx = {}, rs = 0;
 let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
 let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h', _lastActiveDay = '';
@@ -247,6 +255,7 @@ function resolveSlotExName(d, n) {
     const pk = getCardioPick(d);
     if (pk) return pk;
   }
+  if (swapEx && swapEx[d] && swapEx[d][n]) return swapEx[d][n];
   return n;
 }
 function setCardioPick(d, name) {
@@ -735,7 +744,7 @@ function xpE(e, kg) {
 let _sdT = null;
 function flushDraftNow() {
   clearTimeout(_sdT); _sdT = null;
-  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick })); } catch (e) {}
+  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick, swapEx })); } catch (e) {}
 }
 const sd = immediate => {
   if (immediate) return flushDraftNow();
@@ -1581,22 +1590,22 @@ const tf = x => { if (x === 'video') { scanMode = false; face = 'video'; } else 
 /* Scanner Muscular (Fadiga 72h + Nível & Evolução por Músculo) */
 let scanMode = false, scanSide = 'frente', scanSel = '', scanTab = 'fatigue';
 const MUSC_MAP = [
-  { rx: /supino|flexao|flexoes/, p: ['peito'], s: ['ombros', 'triceps'] },
-  { rx: /ombro|desenvolvimento|press|elevacao lateral/, p: ['ombros'], s: ['triceps'] },
-  { rx: /tricep|pulley/, p: ['triceps'], s: [] },
-  { rx: /remada|barras|pulldown|pull down|tracao/, p: ['costas'], s: ['biceps', 'antebracos'] },
-  { rx: /trapezio/, p: ['costas', 'ombros'], s: [] },
-  { rx: /rosca|bicep/, p: ['biceps'], s: ['antebracos'] },
-  { rx: /agachamento|front squat|leg press|leg ext|cadeira extensora|bulgaro|afundo|lunge|box jump|salto/, p: ['quadriceps', 'gluteos'], s: ['isquios'] },
-  { rx: /deadlift|peso morto/, p: ['isquios', 'gluteos', 'lombar'], s: ['costas', 'quadriceps'] },
-  { rx: /hiperextensao lombar/, p: ['lombar'], s: ['gluteos', 'isquios'] },
-  { rx: /mesa flexora/, p: ['isquios'], s: [] },
-  { rx: /elevacao pelvica|hip ?t(h)?rust|extensao de gluteo|cadeira abdut/, p: ['gluteos'], s: ['isquios'] },
-  { rx: /panturrilha|saltar corda/, p: ['gemeos'], s: [] },
-  { rx: /abdom|crunch|prancha/, p: ['core'], s: [] },
+  { rx: /supino|flexao|flexoes|crucifixo(?! inverso)|peck ?deck|crossover|fundo|dip|chest press/, p: ['peito'], s: ['ombros', 'triceps'] },
+  { rx: /ombro|desenvolvimento|militar|arnold|elevacao lateral|elevacao frontal|crucifixo inverso|face pull/, p: ['ombros'], s: ['triceps'] },
+  { rx: /tricep|pulley|frances|testa|corda/, p: ['triceps'], s: [] },
+  { rx: /remada|barras|pulldown|pull down|puxada|pullover|tracao|chin ?up|pull ?up|australiana/, p: ['costas'], s: ['biceps', 'antebracos'] },
+  { rx: /trapezio|encolhimento/, p: ['costas', 'ombros'], s: [] },
+  { rx: /rosca|bicep|martelo|scott|concentrada/, p: ['biceps'], s: ['antebracos'] },
+  { rx: /agachamento|front squat|hack ?squat|goblet|leg press|leg ext|extensora|bulgaro|afundo|lunge|passada|step ?up|wall ?sit|box jump|salto/, p: ['quadriceps', 'gluteos'], s: ['isquios'] },
+  { rx: /deadlift|peso morto|stiff|rdl|romeno|good morning/, p: ['isquios', 'gluteos', 'lombar'], s: ['costas', 'quadriceps'] },
+  { rx: /hiperextensao|lombar|superman/, p: ['lombar'], s: ['gluteos', 'isquios'] },
+  { rx: /flexora|nordic|isquio/, p: ['isquios'], s: [] },
+  { rx: /elevacao pelvica|hip ?t(h)?rust|ponte de gluteo|gluteo|coice|abdut|clamshell/, p: ['gluteos'], s: ['isquios'] },
+  { rx: /panturrilha|gemeos|saltar corda/, p: ['gemeos'], s: [] },
+  { rx: /abdom|crunch|prancha|elevacao de pernas|dead ?bug|mountain|russian|hollow|bicicleta no solo/, p: ['core'], s: [] },
   { rx: /remo|rower/, p: ['costas', 'quadriceps'], s: ['biceps', 'gluteos', 'core'] },
-  { rx: /bicicleta|ciclism/, p: ['quadriceps', 'gluteos'], s: ['isquios', 'gemeos'] },
-  { rx: /corrida|cooper|sprint|series 400|marcha|caminhada|esteira|passadeira|eliptica|escadas|cardio/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
+  { rx: /bicicleta(?! no solo)|ciclism/, p: ['quadriceps', 'gluteos'], s: ['isquios', 'gemeos'] },
+  { rx: /corrida|cooper|sprint|series 400|marcha|caminhada|esteira|passadeira|eliptica|escadas|cardio|burpee|polichinelo/, p: ['quadriceps', 'isquios', 'gemeos'], s: ['gluteos'] }
 ];
 const MUSC_CAP = {
   costas: 8, peito: 8, quadriceps: 9, isquios: 8, gluteos: 8,
@@ -3591,6 +3600,34 @@ function last(n) {
   return `${df >= 5 && df <= 9 ? 'Semana passada' : fd(rec.d)}: ${c ? c[2](w, r) : `${fm(w)}kg × ${r}`}`;
 }
 
+function getLastSets(n) {
+  const z = nz(n), rec = S().exLast[z];
+  if (!rec || !rec.e || !rec.e.s || !rec.e.s.length) return [];
+  return rec.e.s.map(([w, r]) => {
+    let wOut = w, rOut = r;
+    if (z === 'cooper') wOut = cooperKm(w);
+    else if (z === 'series 400m') { const d4 = normSeries400(w, r); wOut = d4.km; rOut = d4.mins; }
+    else if (z === 'sprints 100m' || z === 'sprints 80m' || z === 'corrida de 80 m') { const ds = normSprint(w, r); wOut = ds.km; rOut = ds.mins; }
+    return [
+      wOut ? (isTimeWEx(n) ? fmtMinInput(wOut) : String(wOut).replace('.', ',')) : '',
+      rOut ? (isTimeMinEx(n) ? fmtMinInput(rOut) : String(rOut)) : ''
+    ];
+  });
+}
+
+function copyLastSets(i) {
+  const baseN = EX(day)[i];
+  if (!baseN) return;
+  const effN = resolveSlotExName(day, baseN);
+  const prev = getLastSets(effN);
+  if (!prev.length) return toast('Sem registo anterior para copiar.');
+  draft[day] = draft[day] || {};
+  draft[day][baseN] = prev.map(([w, r]) => [w, r]);
+  sd();
+  R();
+  toast(`📋 Última sessão de ${effN} copiada!`);
+}
+
 function bestEx1RM(n) {
   if (car(n) || cd(n) === BW) return 0;
   return S().exBest1RM[nz(n)] || 0;
@@ -3843,10 +3880,14 @@ function vLog() {
         </div>
         <button class="g btn-xs" onclick="cancelEdit()">Cancelar</button>
       </div>`
-    : `<div class="day-grid"${P.customPlans ? ` style="--day-cols:${Math.min(4, Math.max(2, days.filter(x => !x.includes('Corrida')).length || days.length))}"` : ''}>${days.map(d => {
+    : `<div class="day-grid"${(P.customPlans || (D && D.plans)) ? ` style="--day-cols:${Math.min(4, Math.max(2, days.filter(x => !x.includes('Corrida')).length || days.length))}"` : ''}>${days.map(d => {
         const hasDr = getDraftSummary(d).hasData;
         return `<button onclick="day='${jsEsc(d)}';R()" class="day-btn ${d.includes('Corrida') ? 'day-btn-wide' : ''} ${d === day ? 'b' : 'g'}">${d.includes('Corrida') ? '🏃 ' + esc(d) : esc(d)}${hasDr ? '<span class="day-draft-dot" title="Treino preenchido por guardar"></span>' : ''}</button>`;
-      }).join('')}</div>${P.customPlans ? `<div class="row-between"><span class="t-xxs t-dim">Personaliza os teus dias e tipos de exercício</span><button class="g btn-xs" onclick="openPlanManager()">⚙️ Gerir treinos</button></div>` : ''}`;
+      }).join('')}</div><div class="plan-tools-bar">
+        <button type="button" class="g btn-xs f1" onclick="openPlanGenerator()">✨ Criar Plano</button>
+        <button type="button" class="g btn-xs f1" onclick="openPastePlanModal()">📋 Colar Texto</button>
+        <button type="button" class="g btn-xs f1" onclick="openPlanManager()">⚙️ Gerir</button>
+      </div>`;
   if (otherDrafts.length) {
     h += `<div class="draft-banner">
       <span>📝 Tens por guardar: <b>${otherDrafts.map(x => `${esc(x.d)} (${x.validEx.length} ex.)`).join(', ')}</b></span>
@@ -3865,17 +3906,22 @@ function vLog() {
   EX(day).forEach((n, i) => {
     const isSlot = isGenericCardioSlot(n);
     const pickedName = isSlot ? getCardioPick(day) : '';
-    const effN = pickedName || n;
+    const swappedName = (!isSlot && swapEx && swapEx[day] && swapEx[day][n]) ? swapEx[day][n] : '';
+    const effN = resolveSlotExName(day, n);
     const k = mk(effN), c = cd(effN), bw = c === BW, cx = car(effN);
-    const st = dr[n] = dr[n] || (isSlot ? [['', '']] : [['', ''], ['', ''], ['', '']]);
-    const l = isSlot ? (pickedName ? last(pickedName) : '') : last(n);
+    const defSets = getPlanSetCount(day, n, effN);
+    const st = dr[n] = dr[n] || Array.from({ length: defSets }, () => ['', '']);
+    const l = isSlot ? (pickedName ? last(pickedName) : '') : last(effN);
+    const prevSets = (isSlot && !pickedName) ? [] : getLastSets(effN);
     const isCustom = i >= baseLen;
-    const canRemove = P.customPlans || isCustom;
+    const canRemove = P.customPlans || !!(D && D.plans) || isCustom;
     const exT = getExType(effN), tMeta = EX_TYPES[exT] || EX_TYPES.weight;
     const isTm = isTimeMinEx(effN), isTmW = isTimeWEx(effN);
     const h1 = isTmW ? 'Tempo (mm:ss)' : cx ? c[0] : bw ? 'Lastro (kg)' : 'Peso (kg)';
     const h2 = isTm ? 'Tempo (mm:ss)' : cx ? c[1] : 'Repetições';
     const hasSlotTyped = isSlot && st.some(([w, r]) => String(w || '').trim() !== '' || String(r || '').trim() !== '');
+    const allFilled = st.length > 0 && st.every(([, r]) => String(r || '').trim() !== '');
+    const titleTxt = isSlot ? (pickedName ? `${n} · ${pickedName}` : n) : effN;
 
     const exNote = getExNote(effN);
     const isEditingNote = _noteEditKey === nz(effN);
@@ -3884,15 +3930,17 @@ function vLog() {
     h += `<div class="c${isSlot && !pickedName && hasSlotTyped ? ' c-warn' : ''}"${isSlot ? ' id="cardioSlotCard"' : ''}>
       <div class="row-between row-wrap">
         <div class="row" style="gap:5px;min-width:0">
-          <button type="button" class="ex-chart-btn" onclick="openExChart('${jsEsc(effN)}')" title="Ver gráfico de evolução deste exercício">${esc(n)}${pickedName ? ` · ${esc(pickedName)}` : ''}${k ? ' ★' : ''} <span class="ex-chart-ico">📈</span></button>
-          ${P.customPlans ? `<span class="ex-type-pill">${tMeta.ico} ${tMeta.short}</span>` : ''}
+          <button type="button" class="ex-chart-btn" onclick="openExChart('${jsEsc(effN)}')" title="Ver gráfico de evolução deste exercício">${esc(titleTxt)}${k ? ' ★' : ''} <span class="ex-chart-ico">📈</span></button>
+          ${(P.customPlans || (D && D.plans)) ? `<span class="ex-type-pill">${tMeta.ico} ${tMeta.short}</span>` : ''}
         </div>
-        <div class="row">
+        <div class="row" style="gap:4px">
           <span class="t-xxs t-mut">${isSlot && !pickedName ? 'Escolhe o tipo abaixo' : (l || 'Sem registo anterior')}</span>
+          ${!isSlot ? `<button type="button" class="ex-note-ico-btn ${swappedName ? 'on' : ''}" onclick="openSwapTodayModal(${i})" title="Trocar exercício só neste treino">🔄</button>` : ''}
           <button type="button" class="ex-note-ico-btn ${exNote || isEditingNote ? 'on' : ''}" onclick="toggleExNoteEdit('${jsEsc(effN)}')" title="${exNote ? 'Editar nota' : 'Adicionar nota rápida'}">📝</button>
           ${canRemove ? `<button class="g btn-xs btn-sq btn-danger" onclick="${isCustom ? `delx(${i - baseLen})` : `delPlanEx('${jsEsc(day)}',${i})`}" title="Remover">✕</button>` : ''}
         </div>
       </div>
+      ${swappedName ? `<div class="ex-swap-pill mt1"><span>🔄 Trocado só hoje (original: <b>${esc(n)}</b>)</span><button type="button" class="ex-swap-undo" onclick="undoSwapToday(${i})">↩ Desfazer</button></div>` : ''}
       ${isEditingNote ? `<div class="row mt2" style="gap:5px">
         <input id="exNoteInp" class="i i-sm f1" maxlength="140" placeholder="Ex: Banco 30º · pega neutra · pino 4..." value="${esc(exNote)}" onkeydown="if(event.key==='Enter')saveExNote('${jsEsc(effN)}',false)">
         <button type="button" class="b btn-xs shrink0" onclick="saveExNote('${jsEsc(effN)}',false)">Guardar</button>
@@ -3907,17 +3955,25 @@ function vLog() {
       ${prTargetTxt(effN)}
       ${plateau ? `<div class="ex-plateau-pill">⚠️ Estagnado há ${plateau.count} sessões — tenta +1 rep, micro-carga ou variar o estímulo</div>` : ''}
       <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span><span></span></div>
-      ${st.map(([w, r], j) => `<div id="sr_${i}_${j}" class="set-row">
+      ${st.map(([w, r], j) => {
+        const pr = prevSets[j];
+        const ph1 = (pr && pr[0]) ? pr[0] : (cx ? c[0] : bw ? '0' : 'kg');
+        const ph2 = (pr && pr[1]) ? pr[1] : (cx ? c[1] : 'reps');
+        return `<div id="sr_${i}_${j}" class="set-row">
         <span class="t-xs t-mut num tc">${j + 1}</span>
-        <input class="i i-set" inputmode="decimal" aria-label="${esc(h1)}, série ${j + 1}" placeholder="${cx ? esc(c[0]) : bw ? '0' : 'kg'}" value="${esc(w)}" oninput="sv(${i},${j},0,${isTmW ? 'normTimeInp(this,event)' : 'this.value'})">
-        <input class="i i-set" inputmode="${isTm ? 'decimal' : 'numeric'}" aria-label="${esc(h2)}, série ${j + 1}" placeholder="${cx ? esc(c[1]) : 'reps'}" value="${esc(r)}" oninput="sv(${i},${j},1,${isTm ? 'normTimeInp(this,event)' : 'this.value'})">
+        <input class="i i-set" inputmode="decimal" aria-label="${esc(h1)}, série ${j + 1}" placeholder="${esc(ph1)}" value="${esc(w)}" oninput="sv(${i},${j},0,${isTmW ? 'normTimeInp(this,event)' : 'this.value'})">
+        <input class="i i-set" inputmode="${isTm ? 'decimal' : 'numeric'}" aria-label="${esc(h2)}, série ${j + 1}" placeholder="${esc(ph2)}" value="${esc(r)}" oninput="sv(${i},${j},1,${isTm ? 'normTimeInp(this,event)' : 'this.value'})">
         <div class="set-act">
           <span id="pr_${i}_${j}" class="pr-tag hidden">🏅 PR</span>
           ${st.length > 1 ? `<button type="button" class="set-del" onclick="delSet(${i},${j})" title="Apagar série" aria-label="Apagar série ${j + 1}">✕</button>` : ''}
         </div>
-      </div>`).join('')}
-      <div class="row-between mt2">
-        <button class="g btn-xs" onclick="as(${i})">+ Série</button>
+      </div>`;
+      }).join('')}
+      <div class="row-between mt2 row-wrap">
+        <div class="row" style="gap:5px">
+          <button class="g btn-xs" onclick="as(${i})">+ Série</button>
+          ${prevSets.length && !allFilled ? `<button type="button" class="g btn-xs" onclick="copyLastSets(${i})" title="Preencher com os valores da última sessão">📋 Copiar última</button>` : ''}
+        </div>
         <span id="vo${i}" class="t-xxs tr ${cx ? 't-mut' : 't-soft'}">${cx ? 'Cardio · XP pelas kcal estimadas' : ''}</span>
       </div>
     </div>`;
@@ -3925,7 +3981,10 @@ function vLog() {
 
   h += `<div class="c col">
     <div class="row">
-      <input id="nx" class="i i-sm f1" placeholder="Nome do exercício (ex: Prancha, Supino, Remo...)" oninput="onNxInput(this.value)" onkeydown="if(event.key==='Enter')addx()">
+      <div class="ac-wrap f1">
+        <input id="nx" class="i i-sm" autocomplete="off" placeholder="Nome do exercício (ex: Supino, Remada, Prancha...)" oninput="onNxInput(this.value)" onfocus="renderNxAuto(this.value)" onkeydown="if(event.key==='Enter')addx()">
+        <div id="nxAuto" class="ac-list hidden"></div>
+      </div>
       <button class="b btn-sm shrink0" onclick="addx()">+ Adicionar</button>
     </div>
     <div class="col-sm">
@@ -3991,7 +4050,7 @@ function upd() {
   EX(day).forEach((n, i) => {
     const isSlot = isGenericCardioSlot(n);
     const pickedName = isSlot ? getCardioPick(day) : '';
-    const effN = pickedName || n;
+    const effN = resolveSlotExName(day, n);
     const unpickedSlot = isSlot && !pickedName;
     const b1rm = bestEx1RM(effN);
     const rows = dr[n] || [];
@@ -4108,28 +4167,33 @@ function setNxType(t) {
 }
 
 function onNxInput(val) {
-  if (!val || !val.trim()) return;
-  const inf = inferExTypeFromName(val);
-  if (inf !== nxType) setNxType(inf);
+  if (val && val.trim()) {
+    const inf = inferExTypeFromName(val);
+    if (inf !== nxType) setNxType(inf);
+  }
+  renderNxAuto(val);
 }
 
 function ensureCustomPlansInit() {
   if (!D.plans || !Array.isArray(D.plans.days) || !D.plans.days.length) {
     D.plans = {
       days: P.days.slice(),
-      map: JSON.parse(JSON.stringify(P.plans))
+      map: JSON.parse(JSON.stringify(P.plans)),
+      sets: {}
     };
   }
+  if (!D.plans.sets || typeof D.plans.sets !== 'object') D.plans.sets = {};
 }
 
 function addx() {
   const el = $('#nx'), n = (el ? el.value : '').trim().toUpperCase();
+  const box = $('#nxAuto'); if (box) box.classList.add('hidden');
   if (!n) { cPick = cPick ? 0 : 1; R(); return; }
   D.exTypes = D.exTypes || {};
   const z = nz(n);
   if (nxType && EX_TYPES[nxType]) D.exTypes[z] = nxType;
-  if (!P.customPlans && isCardioExtra(n) && (nxType === 'dist' || nxType === 'time')) return addCardio(n);
-  if (P.customPlans) {
+  if (!P.customPlans && !(D && D.plans) && isCardioExtra(n) && (nxType === 'dist' || nxType === 'time')) return addCardio(n);
+  if (P.customPlans || (D && D.plans)) {
     ensureCustomPlansInit();
     const list = D.plans.map[day] = D.plans.map[day] || [];
     if (!EX(day).some(x => nz(x) === z)) {
@@ -4150,12 +4214,14 @@ function addx() {
 }
 
 function delPlanEx(dName, idx) {
-  if (!P.customPlans) return;
+  if (!P.customPlans && !(D && D.plans)) return;
   ensureCustomPlansInit();
   const list = D.plans.map[dName] || [];
   if (idx >= 0 && idx < list.length) {
     const rem = list.splice(idx, 1)[0];
     if (draft[dName]) delete draft[dName][rem];
+    if (swapEx[dName]) delete swapEx[dName][rem];
+    if (D.plans.sets && D.plans.sets[dName]) delete D.plans.sets[dName][rem];
     sd(); save();
     toast('Removido: ' + rem);
     R();
@@ -4164,13 +4230,819 @@ function delPlanEx(dName, idx) {
 
 function delx(idx) {
   const cxList = (D.cx && D.cx[day]) || [];
-  if (idx < cxList.length) { const rem = cxList.splice(idx, 1)[0]; save(); toast('Removido: ' + rem); R(); return; }
+  if (idx < cxList.length) { const rem = cxList.splice(idx, 1)[0]; if (swapEx[day]) delete swapEx[day][rem]; save(); toast('Removido: ' + rem); R(); return; }
   const ti = idx - cxList.length, tList = (tmpEx && tmpEx[day]) || [];
   if (ti >= 0 && ti < tList.length) {
     const rem = tList.splice(ti, 1)[0];
     if (draft[day]) delete draft[day][rem];
+    if (swapEx[day]) delete swapEx[day][rem];
     sd(); toast('Removido: ' + rem); R();
   }
+}
+
+/* ===== v11.0: CATÁLOGO DE EXERCÍCIOS, AUTOCOMPLETE, TROCAR SÓ HOJE, GERADOR & COLAR TEXTO ===== */
+const EX_CATALOG = [
+  // Empurrar Horizontal (Peito)
+  { n: 'SUPINO',                  pat: 'push_h',   eq: ['gym'],                 t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'SUPINO COM HALTERES',     pat: 'push_h',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'SUPINO INCLINADO',        pat: 'push_h',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'CHEST PRESS MÁQUINA',     pat: 'push_h',   eq: ['gym'],                 t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'CRUCIFIXO HALTERES',      pat: 'push_h',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'PECK DECK',               pat: 'push_h',   eq: ['gym'],                 t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'CROSSOVER NA POLIA',      pat: 'push_h',   eq: ['gym'],                 t: 'weight', m: 'Peito',        ks: 1 },
+  { n: 'FLEXÕES',                 pat: 'push_h',   eq: ['gym', 'home_db', 'home_bw'], t: 'bw', m: 'Peito',      ks: 1 },
+  { n: 'FLEXÕES DIAMANTE',        pat: 'push_h',   eq: ['home_db', 'home_bw'],  t: 'bw',     m: 'Peito/Tríc.',  ks: 1 },
+  { n: 'FUNDOS NAS PARALELAS',    pat: 'push_h',   eq: ['gym', 'home_bw'],      t: 'bw',     m: 'Peito/Tríc.',  ks: 1 },
+  // Empurrar Vertical (Ombros)
+  { n: 'DESENVOLVIMENTO',         pat: 'push_v',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'PRESS MILITAR',           pat: 'push_v',   eq: ['gym'],                 t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'PRESS ARNOLD',            pat: 'push_v',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'PRESS OMBROS MÁQUINA',    pat: 'push_v',   eq: ['gym'],                 t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'FLEXÕES PIKE',            pat: 'push_v',   eq: ['home_bw'],             t: 'bw',     m: 'Ombros',       ks: 1 },
+  // Ombro Lateral / Posterior
+  { n: 'ELEVAÇÃO LATERAL',        pat: 'delt_lat', eq: ['gym', 'home_db'],      t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'ELEVAÇÃO LATERAL POLIA',  pat: 'delt_lat', eq: ['gym'],                 t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'FACE PULL',               pat: 'delt_lat', eq: ['gym', 'home_db'],      t: 'weight', m: 'Ombros',       ks: 1 },
+  { n: 'CRUCIFIXO INVERSO',       pat: 'delt_lat', eq: ['gym', 'home_db'],      t: 'weight', m: 'Ombros',       ks: 1 },
+  // Puxar Vertical (Costas)
+  { n: 'PULLDOWN',                pat: 'pull_v',   eq: ['gym'],                 t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'PUXADA TRIÂNGULO',        pat: 'pull_v',   eq: ['gym'],                 t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'BARRAS',                  pat: 'pull_v',   eq: ['gym', 'home_bw'],      t: 'bw',     m: 'Costas',       ks: 1 },
+  { n: 'PULLOVER HALTER',         pat: 'pull_v',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'PULLOVER NA POLIA',       pat: 'pull_v',   eq: ['gym'],                 t: 'weight', m: 'Costas',       ks: 1 },
+  // Puxar Horizontal (Costas)
+  { n: 'REMADA CURVADA',          pat: 'pull_h',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'REMADA BAIXA',            pat: 'pull_h',   eq: ['gym'],                 t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'REMADA UNILATERAL',       pat: 'pull_h',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'REMADA MÁQUINA',          pat: 'pull_h',   eq: ['gym'],                 t: 'weight', m: 'Costas',       ks: 1 },
+  { n: 'REMADA AUSTRALIANA',      pat: 'pull_h',   eq: ['home_bw', 'home_db'],  t: 'bw',     m: 'Costas',       ks: 1 },
+  { n: 'SUPERMAN LOMBAR',         pat: 'pull_h',   eq: ['home_bw'],             t: 'bw',     m: 'Costas/Lomb.', ks: 1 },
+  // Agachamento / Quadríceps Composto
+  { n: 'AGACHAMENTO',             pat: 'squat',    eq: ['gym'],                 t: 'weight', m: 'Pernas',       ks: 0 },
+  { n: 'AGACHAMENTO GOBLET',      pat: 'squat',    eq: ['gym', 'home_db'],      t: 'weight', m: 'Pernas',       ks: 1 },
+  { n: 'LEG PRESS',               pat: 'squat',    eq: ['gym'],                 t: 'weight', m: 'Pernas',       ks: 1 },
+  { n: 'HACK SQUAT',              pat: 'squat',    eq: ['gym'],                 t: 'weight', m: 'Pernas',       ks: 0 },
+  { n: 'FRONT SQUAT',             pat: 'squat',    eq: ['gym'],                 t: 'weight', m: 'Pernas',       ks: 0 },
+  { n: 'BÚLGAROS',                pat: 'squat',    eq: ['gym', 'home_db', 'home_bw'], t: 'weight', m: 'Pernas/Glút.', ks: 0 },
+  { n: 'AFUNDO HALTERES',         pat: 'squat',    eq: ['gym', 'home_db'],      t: 'weight', m: 'Pernas/Glút.', ks: 0 },
+  { n: 'STEP UP',                 pat: 'squat',    eq: ['gym', 'home_db', 'home_bw'], t: 'weight', m: 'Pernas/Glút.', ks: 1 },
+  { n: 'AGACHAMENTO LIVRE CORPO', pat: 'squat',    eq: ['home_bw'],             t: 'bw',     m: 'Pernas',       ks: 1 },
+  { n: 'WALL SIT',                pat: 'squat',    eq: ['home_bw', 'home_db'],  t: 'sec',    m: 'Quadríceps',   ks: 1 },
+  // Cadeia Posterior (Hinge / Isquios / Glúteos)
+  { n: 'DEADLIFT',                pat: 'hinge',    eq: ['gym'],                 t: 'weight', m: 'Posterior',    ks: 1 },
+  { n: 'STIFF / RDL',             pat: 'hinge',    eq: ['gym', 'home_db'],      t: 'weight', m: 'Isquios/Glút.', ks: 1 },
+  { n: 'HIPEREXTENSÃO LOMBAR',    pat: 'hinge',    eq: ['gym'],                 t: 'bw',     m: 'Lombar/Glút.', ks: 1 },
+  { n: 'PONTE DE GLÚTEO',         pat: 'hinge',    eq: ['home_bw', 'home_db'],  t: 'bw',     m: 'Glút./Isq.',   ks: 1 },
+  // Glúteos
+  { n: 'ELEVAÇÃO PÉLVICA',        pat: 'glute',    eq: ['gym', 'home_db'],      t: 'weight', m: 'Glúteos',      ks: 1 },
+  { n: 'CADEIRA ABDUTORA',        pat: 'glute',    eq: ['gym'],                 t: 'weight', m: 'Glúteos',      ks: 1 },
+  { n: 'COICE NA POLIA',          pat: 'glute',    eq: ['gym'],                 t: 'weight', m: 'Glúteos',      ks: 1 },
+  { n: 'EXTENSÃO DE GLÚTEO',      pat: 'glute',    eq: ['gym', 'home_db', 'home_bw'], t: 'bw', m: 'Glúteos',    ks: 1 },
+  // Isolamentos Pernas
+  { n: 'LEG EXTENSION',           pat: 'quad_iso', eq: ['gym'],                 t: 'weight', m: 'Quadríceps',   ks: 1 },
+  { n: 'MESA FLEXORA',            pat: 'ham_iso',  eq: ['gym'],                 t: 'weight', m: 'Isquios',      ks: 1 },
+  { n: 'CADEIRA FLEXORA',         pat: 'ham_iso',  eq: ['gym'],                 t: 'weight', m: 'Isquios',      ks: 1 },
+  { n: 'PANTURRILHA',             pat: 'calf',     eq: ['gym', 'home_db', 'home_bw'], t: 'weight', m: 'Gémeos', ks: 1 },
+  // Braços
+  { n: 'ROSCA BICEP',             pat: 'biceps',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Bíceps',       ks: 1 },
+  { n: 'ROSCA MARTELO',           pat: 'biceps',   eq: ['gym', 'home_db'],      t: 'weight', m: 'Bíceps',       ks: 1 },
+  { n: 'ROSCA NA POLIA',          pat: 'biceps',   eq: ['gym'],                 t: 'weight', m: 'Bíceps',       ks: 1 },
+  { n: 'ROSCA SCOTT',             pat: 'biceps',   eq: ['gym'],                 t: 'weight', m: 'Bíceps',       ks: 1 },
+  { n: 'TRICEP CORDA',            pat: 'triceps',  eq: ['gym'],                 t: 'weight', m: 'Tríceps',      ks: 1 },
+  { n: 'TRICEP TESTA',            pat: 'triceps',  eq: ['gym', 'home_db'],      t: 'weight', m: 'Tríceps',      ks: 1 },
+  { n: 'TRICEP FRANCÊS',          pat: 'triceps',  eq: ['gym', 'home_db'],      t: 'weight', m: 'Tríceps',      ks: 1 },
+  { n: 'FUNDOS NO BANCO',         pat: 'triceps',  eq: ['home_bw', 'home_db'],  t: 'bw',     m: 'Tríceps',      ks: 1 },
+  // Core
+  { n: 'PRANCHA',                 pat: 'core',     eq: ['gym', 'home_db', 'home_bw'], t: 'sec', m: 'Core',      ks: 1 },
+  { n: 'ABDOMINAIS',              pat: 'core',     eq: ['gym', 'home_db', 'home_bw'], t: 'bw',  m: 'Core',      ks: 1 },
+  { n: 'ELEVAÇÃO DE PERNAS',      pat: 'core',     eq: ['gym', 'home_bw'],      t: 'bw',     m: 'Core',         ks: 1 },
+  { n: 'DEAD BUG',                pat: 'core',     eq: ['gym', 'home_db', 'home_bw'], t: 'bw',  m: 'Core',      ks: 1 },
+  { n: 'CRUNCH NA POLIA',         pat: 'core',     eq: ['gym'],                 t: 'weight', m: 'Core',         ks: 1 },
+  { n: 'MOUNTAIN CLIMBERS',       pat: 'core',     eq: ['home_bw', 'home_db'],  t: 'sec',    m: 'Core/Cardio',  ks: 0 },
+  // Cardio
+  { n: 'CORRIDA',                 pat: 'cardio',   eq: ['gym', 'home_db', 'home_bw'], t: 'dist', m: 'Cardio',   ks: 0 },
+  { n: 'ESTEIRA',                 pat: 'cardio',   eq: ['gym'],                 t: 'time',   m: 'Cardio',       ks: 1 },
+  { n: 'BICICLETA',               pat: 'cardio',   eq: ['gym'],                 t: 'time',   m: 'Cardio',       ks: 1 },
+  { n: 'ELÍPTICA',                pat: 'cardio',   eq: ['gym'],                 t: 'time',   m: 'Cardio',       ks: 1 },
+  { n: 'ESCADAS',                 pat: 'cardio',   eq: ['gym'],                 t: 'time',   m: 'Cardio',       ks: 1 },
+  { n: 'REMO',                    pat: 'cardio',   eq: ['gym'],                 t: 'time',   m: 'Cardio',       ks: 1 },
+  { n: 'CAMINHADA',               pat: 'cardio',   eq: ['gym', 'home_db', 'home_bw'], t: 'dist', m: 'Cardio',   ks: 1 },
+  { n: 'SALTAR CORDA',            pat: 'cardio',   eq: ['home_db', 'home_bw'],  t: 'time',   m: 'Cardio',       ks: 0 },
+  { n: 'BURPEES',                 pat: 'cardio',   eq: ['home_bw', 'home_db'],  t: 'bw',     m: 'Cardio',       ks: 0 }
+];
+const EX_CAT_BY_NORM = Object.fromEntries(EX_CATALOG.map(x => [nz(x.n), x]));
+
+function inferPatternFromName(name) {
+  const z = nz(name);
+  if (EX_CAT_BY_NORM[z]) return EX_CAT_BY_NORM[z].pat;
+  if (/supino|crucifixo(?! inverso)|peck|crossover|flexao|flexoes|chest press|fundo/.test(z)) return 'push_h';
+  if (/desenvolvimento|militar|arnold|press ombro|pike/.test(z)) return 'push_v';
+  if (/lateral|face pull|crucifixo inverso|ombro/.test(z)) return 'delt_lat';
+  if (/pulldown|pull down|puxada|barra|tracao|pullover|chin ?up|pull ?up/.test(z)) return 'pull_v';
+  if (/remada|superman/.test(z)) return 'pull_h';
+  if (/agachamento|front squat|hack|goblet|leg press|bulgaro|afundo|lunge|passada|step ?up|wall ?sit/.test(z)) return 'squat';
+  if (/deadlift|peso morto|stiff|rdl|romeno|lombar|hiperextensao|good morning/.test(z)) return 'hinge';
+  if (/pelvica|hip ?t(h)?rust|gluteo|coice|abdut|ponte/.test(z)) return 'glute';
+  if (/leg ext|extensora/.test(z)) return 'quad_iso';
+  if (/flexora|nordic/.test(z)) return 'ham_iso';
+  if (/panturrilha|gemeos/.test(z)) return 'calf';
+  if (/rosca|bicep|martelo|scott/.test(z)) return 'biceps';
+  if (/tricep|pulley|testa|frances/.test(z)) return 'triceps';
+  if (/prancha|abdom|crunch|dead ?bug|pernas|mountain|core/.test(z)) return 'core';
+  if (/corrida|esteira|passadeira|bicicleta|eliptica|escadas|remo|caminhada|cardio|cooper|marcha|sprint|corda|burpee/.test(z)) return 'cardio';
+  return '';
+}
+
+function getCatalogAlternatives(exName, eqFilter, kneeSafeOnly) {
+  const z = nz(exName);
+  const pat = inferPatternFromName(exName);
+  let pool = pat ? EX_CATALOG.filter(x => x.pat === pat && nz(x.n) !== z) : EX_CATALOG.filter(x => nz(x.n) !== z);
+  if (eqFilter) {
+    const byEq = pool.filter(x => x.eq.includes(eqFilter));
+    if (byEq.length) pool = byEq;
+  }
+  if (kneeSafeOnly) {
+    const safe = pool.filter(x => x.ks);
+    if (safe.length) pool = safe;
+  }
+  return pool.slice(0, 8);
+}
+
+/* Autocomplete no campo #nx */
+function renderNxAuto(q) {
+  const box = $('#nxAuto');
+  if (!box) return;
+  const z = nz(q);
+  if (!z || z.length < 1) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const seen = new Set();
+  const hits = [];
+  EX_CATALOG.forEach(item => {
+    const iz = nz(item.n);
+    if (iz.includes(z) || nz(item.m).includes(z)) {
+      seen.add(iz);
+      hits.push({ n: item.n, t: item.t, m: item.m, rank: iz.startsWith(z) ? 0 : 1 });
+    }
+  });
+  getAllExercises().forEach(name => {
+    const iz = nz(name);
+    if (!seen.has(iz) && iz.includes(z)) {
+      seen.add(iz);
+      hits.push({ n: name, t: getExType(name), m: 'Histórico', rank: iz.startsWith(z) ? 0 : 2 });
+    }
+  });
+  hits.sort((a, b) => a.rank - b.rank || a.n.localeCompare(b.n, 'pt-PT'));
+  const top = hits.slice(0, 6);
+  if (!top.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = top.map(x => {
+    const tm = EX_TYPES[x.t] || EX_TYPES.weight;
+    return `<button type="button" class="ac-item" onmousedown="event.preventDefault();pickNxAuto('${jsEsc(x.n)}','${x.t}')">
+      <span class="trunc"><b>${esc(x.n)}</b></span>
+      <span class="t-xxs t-dim shrink0">${tm.ico} ${esc(x.m)}</span>
+    </button>`;
+  }).join('');
+  box.classList.remove('hidden');
+}
+
+function pickNxAuto(name, type) {
+  const el = $('#nx'), box = $('#nxAuto');
+  if (el) el.value = name;
+  if (type && EX_TYPES[type]) setNxType(type);
+  if (box) box.classList.add('hidden');
+  addx();
+}
+
+/* Trocar Exercício só Hoje (sem estragar o plano) */
+function openSwapTodayModal(i) {
+  const baseN = EX(day)[i];
+  if (!baseN) return;
+  const effN = resolveSlotExName(day, baseN);
+  const alts = getCatalogAlternatives(effN, null, false);
+  const old = $('#swapModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'swapModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:420px;max-height:86vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">🔄 Substituir só neste treino</div>
+        <div class="t-lg fw-b hud-font trunc">${esc(effN)}</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('swapModal').remove()">✕</button>
+    </div>
+    <p class="t-xs t-dim">Máquina ocupada ou queres variar hoje? Escolhe um equivalente — o teu plano fixo mantém <b>${esc(baseN)}</b> para a próxima semana.</p>
+    ${alts.length ? `<div class="col-sm">
+      <div class="t-xxs upper t-dim fw-b">Equivalentes sugeridos:</div>
+      ${alts.map(a => {
+        const tm = EX_TYPES[a.t] || EX_TYPES.weight;
+        return `<button type="button" class="ob-tpl-btn" style="padding:8px 10px" onclick="applySwapToday(${i},'${jsEsc(a.n)}','${a.t}')">
+          <div class="row-between" style="width:100%">
+            <b class="t-xs">${esc(a.n)}</b>
+            <span class="t-xxs t-dim">${tm.ico} ${esc(a.m)}</span>
+          </div>
+        </button>`;
+      }).join('')}
+    </div>` : ''}
+    <div class="col-sm mt1">
+      <div class="t-xxs upper t-dim fw-b">Ou escreve outro exercício:</div>
+      <div class="row">
+        <input id="swapCustomInp" class="i i-sm f1" placeholder="Ex: Leg Press, Remada Unilateral..." onkeydown="if(event.key==='Enter')applySwapTodayCustom(${i})">
+        <button class="b btn-xs shrink0" onclick="applySwapTodayCustom(${i})">Trocar</button>
+      </div>
+    </div>
+    ${(swapEx[day] && swapEx[day][baseN]) ? `<button class="g btn-xs btn-full" onclick="undoSwapToday(${i});document.getElementById('swapModal').remove()">↩ Voltar ao original (${esc(baseN)})</button>` : ''}
+  </div>`;
+  document.body.append(o);
+}
+
+function applySwapToday(i, newName, type) {
+  const baseN = EX(day)[i];
+  if (!baseN || !newName) return;
+  const clean = newName.trim().toUpperCase();
+  if (!clean) return;
+  swapEx[day] = swapEx[day] || {};
+  if (nz(clean) === nz(baseN)) delete swapEx[day][baseN];
+  else swapEx[day][baseN] = clean;
+  if (type && EX_TYPES[type]) {
+    D.exTypes = D.exTypes || {};
+    D.exTypes[nz(clean)] = type;
+  }
+  const modal = $('#swapModal'); if (modal) modal.remove();
+  sd(); R();
+  toast(`🔄 Hoje: ${clean} (plano original preservado)`);
+}
+
+function applySwapTodayCustom(i) {
+  const v = ($('#swapCustomInp')?.value || '').trim().toUpperCase();
+  if (!v) return toast('Escreve o nome do exercício substituto.');
+  applySwapToday(i, v, inferExTypeFromName(v));
+}
+
+function undoSwapToday(i) {
+  const baseN = EX(day)[i];
+  if (!baseN || !swapEx[day]) return;
+  delete swapEx[day][baseN];
+  sd(); R();
+  toast(`↩ Reposto: ${baseN}`);
+}
+
+/* ===== GERADOR DE PLANOS PERSONALIZADOS DO SISTEMA ===== */
+let _genCfg = {
+  goal: 'hypertrophy',
+  eq: 'gym',
+  days: 4,
+  level: 'inter',
+  dur: 'full',
+  kneeSafe: false,
+  extraArms: false,
+  finCardio: false
+};
+let _genStep = 1;
+let _genPlan = null;
+let _genSwapCtx = null;
+
+function pickCatEx(pat, eq, kneeSafe, usedSet, preferFirst) {
+  let cands = EX_CATALOG.filter(x => x.pat === pat && x.eq.includes(eq));
+  if (kneeSafe) {
+    const ks = cands.filter(x => x.ks);
+    if (ks.length) cands = ks;
+  }
+  const fresh = cands.filter(x => !usedSet.has(nz(x.n)));
+  if (fresh.length) cands = fresh;
+  if (!cands.length) {
+    cands = EX_CATALOG.filter(x => x.pat === pat);
+    if (kneeSafe) { const ks = cands.filter(x => x.ks); if (ks.length) cands = ks; }
+  }
+  const hit = cands[preferFirst ? 0 : Math.min(cands.length - 1, 0)] || null;
+  if (hit) usedSet.add(nz(hit.n));
+  return hit;
+}
+
+function buildGeneratedPlan(cfg) {
+  const { goal, eq, days, level, dur, kneeSafe, extraArms, finCardio } = cfg;
+  const isShort = dur === 'short';
+  const baseSets = level === 'beg' ? 3 : level === 'adv' ? 4 : (goal === 'strength' ? 4 : 3);
+  const compSets = goal === 'strength' ? Math.min(5, baseSets + 1) : baseSets;
+  const isoSets = isShort ? Math.max(2, baseSets - 1) : baseSets;
+  const repMain = goal === 'strength' ? '4–6 reps' : goal === 'fatloss' ? '12–15 reps' : '8–12 reps';
+  const repIso = goal === 'strength' ? '8–10 reps' : '12–15 reps';
+
+  const mkDay = (name, patternList) => {
+    const used = new Set();
+    const exs = [];
+    const maxEx = isShort ? 4 : 6;
+    patternList.forEach(([pat, isComp, customSets, customReps]) => {
+      if (exs.length >= maxEx && pat !== 'cardio') return;
+      const item = pickCatEx(pat, eq, kneeSafe, used, true);
+      if (!item) return;
+      const sCnt = customSets || (item.t === 'dist' || item.t === 'time' ? 1 : (isComp ? compSets : isoSets));
+      const rTxt = customReps || (item.t === 'sec' ? '45s' : item.t === 'dist' ? '5 km' : item.t === 'time' ? '20 min' : (isComp ? repMain : repIso));
+      exs.push({ n: item.n, sets: sCnt, reps: rTxt, t: item.t, m: item.m });
+    });
+    if (finCardio && !exs.some(e => e.t === 'dist' || e.t === 'time')) {
+      const cItem = pickCatEx('cardio', eq, kneeSafe, used, true);
+      if (cItem) exs.push({ n: cItem.n, sets: 1, reps: cItem.t === 'dist' ? '3 km' : '15 min', t: cItem.t, m: 'Cardio' });
+    }
+    return { name, exs };
+  };
+
+  let outDays = [];
+  const dCnt = Math.max(2, Math.min(6, +days || 4));
+  const addArms = arr => extraArms ? arr.concat([['biceps', 0], ['triceps', 0]]) : arr;
+
+  if (goal === 'glutes') {
+    const lowerA = [['glute', 1, compSets], ['squat', 1], ['hinge', 1], ['glute', 0], ['ham_iso', 0], ['core', 0]];
+    const upperA = addArms([['pull_v', 1], ['push_h', 1], ['pull_h', 1], ['delt_lat', 0], ['core', 0]]);
+    const lowerB = [['hinge', 1, compSets], ['glute', 1], ['squat', 1], ['quad_iso', 0], ['glute', 0], ['calf', 0]];
+    const upperB = addArms([['push_v', 1], ['pull_h', 1], ['push_h', 0], ['delt_lat', 0], ['triceps', 0]]);
+    if (dCnt === 2) outDays = [mkDay('Glúteos & Pernas', lowerA), mkDay('Superior & Core', upperA)];
+    else if (dCnt === 3) outDays = [mkDay('Glúteos & Quadríceps', lowerA), mkDay('Superior & Core', upperA), mkDay('Glúteos & Posterior', lowerB)];
+    else if (dCnt === 4) outDays = [mkDay('Glúteos A', lowerA), mkDay('Superior A', upperA), mkDay('Glúteos B', lowerB), mkDay('Superior B', upperB)];
+    else if (dCnt === 5) outDays = [mkDay('Glúteos A', lowerA), mkDay('Superior A', upperA), mkDay('Posterior & Glúteo', lowerB), mkDay('Superior B', upperB), mkDay('Glúteos C & Core', [['glute', 1], ['squat', 1], ['glute', 0], ['core', 0], ['cardio', 0, 1, '20 min']])];
+    else outDays = [mkDay('Glúteos A', lowerA), mkDay('Superior A', upperA), mkDay('Posterior & Glúteo', lowerB), mkDay('Superior B', upperB), mkDay('Glúteos C', lowerA), mkDay('Cardio & Core', [['cardio', 1, 1, '30 min'], ['core', 0], ['core', 0]])];
+  } else if (goal === 'hybrid') {
+    const strDays = Math.max(2, dCnt - (dCnt >= 5 ? 2 : 1));
+    const fbA = [['squat', 1], ['push_h', 1], ['pull_h', 1], ['delt_lat', 0], ['core', 0]];
+    const fbB = [['hinge', 1], ['push_v', 1], ['pull_v', 1], ['glute', 0], ['core', 0]];
+    const up = addArms([['push_h', 1], ['pull_h', 1], ['push_v', 1], ['pull_v', 0], ['delt_lat', 0]]);
+    const lo = [['squat', 1], ['hinge', 1], ['glute', 0], ['calf', 0], ['core', 0]];
+    if (strDays === 2) outDays = [mkDay('Força A', fbA), mkDay('Força B', fbB)];
+    else if (strDays === 3) outDays = [mkDay('Superior', up), mkDay('Inferior', lo), mkDay('Full Body', fbA)];
+    else outDays = [mkDay('Superior A', up), mkDay('Inferior A', lo), mkDay('Superior B', up), mkDay('Inferior B', lo)];
+    outDays.push(mkDay('Corrida Base', [['cardio', 1, 1, '5–8 km']]));
+    if (dCnt >= 5) outDays.push(mkDay('Corrida Ritmo', [['cardio', 1, 1, '4–6 km forte'], ['core', 0]]));
+  } else {
+    if (dCnt === 2) {
+      outDays = [
+        mkDay('Full Body A', addArms([['squat', 1], ['push_h', 1], ['pull_h', 1], ['delt_lat', 0], ['core', 0]])),
+        mkDay('Full Body B', addArms([['hinge', 1], ['push_v', 1], ['pull_v', 1], ['glute', 0], ['core', 0]]))
+      ];
+    } else if (dCnt === 3) {
+      outDays = [
+        mkDay('Treino A', addArms([['squat', 1], ['push_h', 1], ['pull_h', 1], ['delt_lat', 0], ['core', 0]])),
+        mkDay('Treino B', addArms([['hinge', 1], ['push_v', 1], ['pull_v', 1], ['triceps', 0], ['core', 0]])),
+        mkDay('Treino C', addArms([['squat', 1], ['push_h', 1], ['pull_h', 1], ['biceps', 0], ['calf', 0]]))
+      ];
+    } else if (dCnt === 4) {
+      outDays = [
+        mkDay('Superior A', [['push_h', 1], ['pull_h', 1], ['push_v', 1], ['pull_v', 0], ['biceps', 0], ['triceps', 0]]),
+        mkDay('Inferior A', [['squat', 1], ['hinge', 1], ['quad_iso', 0], ['ham_iso', 0], ['calf', 0], ['core', 0]]),
+        mkDay('Superior B', [['push_h', 1], ['pull_v', 1], ['delt_lat', 0], ['pull_h', 0], ['triceps', 0], ['biceps', 0]]),
+        mkDay('Inferior B', [['hinge', 1], ['squat', 1], ['glute', 1], ['ham_iso', 0], ['core', 0]])
+      ];
+    } else if (dCnt === 5) {
+      outDays = [
+        mkDay('Push (Empurrar)', [['push_h', 1], ['push_h', 0], ['push_v', 1], ['delt_lat', 0], ['triceps', 0], ['triceps', 0]]),
+        mkDay('Pull (Puxar)', [['pull_v', 1], ['pull_h', 1], ['pull_h', 0], ['delt_lat', 0], ['biceps', 0], ['biceps', 0]]),
+        mkDay('Pernas', [['squat', 1], ['hinge', 1], ['quad_iso', 0], ['ham_iso', 0], ['calf', 0], ['core', 0]]),
+        mkDay('Superior', [['push_h', 1], ['pull_v', 1], ['push_v', 1], ['pull_h', 0], ...(extraArms ? [['biceps', 0], ['triceps', 0]] : [['delt_lat', 0], ['core', 0]])]),
+        mkDay('Inferior & Core', [['hinge', 1], ['squat', 1], ['glute', 1], ['calf', 0], ['core', 0]])
+      ];
+    } else {
+      outDays = [
+        mkDay('Push A', [['push_h', 1], ['push_v', 1], ['push_h', 0], ['delt_lat', 0], ['triceps', 0]]),
+        mkDay('Pull A', [['pull_v', 1], ['pull_h', 1], ['delt_lat', 0], ['biceps', 0], ['core', 0]]),
+        mkDay('Pernas A', [['squat', 1], ['hinge', 1], ['quad_iso', 0], ['calf', 0], ['core', 0]]),
+        mkDay('Push B', [['push_h', 1], ['push_v', 1], ['delt_lat', 0], ['triceps', 0], ['triceps', 0]]),
+        mkDay('Pull B', [['pull_h', 1], ['pull_v', 1], ['pull_h', 0], ['biceps', 0], ['biceps', 0]]),
+        mkDay('Pernas B', [['hinge', 1], ['squat', 1], ['glute', 1], ['ham_iso', 0], ['core', 0]])
+      ];
+    }
+  }
+
+  const goalLbl = { hypertrophy: 'Hipertrofia', fatloss: 'Recomposição', strength: 'Força Bruta', glutes: 'Glúteos & Pernas', hybrid: 'Híbrido + Corrida' }[goal] || 'Personalizado';
+  const eqLbl = { gym: 'Ginásio', home_db: 'Casa (Halteres)', home_bw: 'Casa (Corpo)' }[eq] || '';
+  return {
+    title: `${goalLbl} · ${dCnt}d/sem`,
+    summary: `${eqLbl} · ${dCnt} dias · ${isShort ? '~35 min' : '~60 min'}${kneeSafe ? ' · 🦵 Joelho seguro' : ''}`,
+    days: outDays
+  };
+}
+
+function openPlanGenerator() {
+  _genStep = 1;
+  _genSwapCtx = null;
+  const old = $('#genModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'genModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:450px;max-height:90vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">[ ! ] SISTEMA · CRIADOR DE TREINOS</div>
+        <div class="t-lg fw-b hud-font">Plano Personalizado</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('genModal').remove()">✕</button>
+    </div>
+    <div id="genBody" class="col"></div>
+  </div>`;
+  document.body.append(o);
+  renderPlanGeneratorBody();
+}
+
+function genSetCfg(key, val) {
+  _genCfg[key] = val;
+  renderPlanGeneratorBody();
+}
+
+function genGeneratePreview() {
+  _genPlan = buildGeneratedPlan(_genCfg);
+  _genStep = 2;
+  _genSwapCtx = null;
+  renderPlanGeneratorBody();
+}
+
+function genToggleSwap(dIdx, eIdx) {
+  if (_genSwapCtx && _genSwapCtx.dIdx === dIdx && _genSwapCtx.eIdx === eIdx) _genSwapCtx = null;
+  else _genSwapCtx = { dIdx, eIdx };
+  renderPlanGeneratorBody();
+}
+
+function genApplySwap(dIdx, eIdx, newName, newType, newM) {
+  const dObj = _genPlan && _genPlan.days[dIdx];
+  if (!dObj || !dObj.exs[eIdx]) return;
+  const cur = dObj.exs[eIdx];
+  cur.n = newName;
+  cur.t = newType || inferExTypeFromName(newName);
+  cur.m = newM || cur.m;
+  _genSwapCtx = null;
+  renderPlanGeneratorBody();
+}
+
+function genStepSets(dIdx, eIdx, delta) {
+  const dObj = _genPlan && _genPlan.days[dIdx];
+  if (!dObj || !dObj.exs[eIdx]) return;
+  dObj.exs[eIdx].sets = Math.max(1, Math.min(6, (+dObj.exs[eIdx].sets || 3) + delta));
+  renderPlanGeneratorBody();
+}
+
+function genMoveEx(dIdx, eIdx, dir) {
+  const list = _genPlan && _genPlan.days[dIdx] && _genPlan.days[dIdx].exs;
+  if (!list) return;
+  const ni = eIdx + dir;
+  if (ni < 0 || ni >= list.length) return;
+  const tmp = list[eIdx]; list[eIdx] = list[ni]; list[ni] = tmp;
+  _genSwapCtx = null;
+  renderPlanGeneratorBody();
+}
+
+function genDelEx(dIdx, eIdx) {
+  const list = _genPlan && _genPlan.days[dIdx] && _genPlan.days[dIdx].exs;
+  if (!list || list.length <= 1) return toast('Mantém pelo menos 1 exercício no dia.');
+  list.splice(eIdx, 1);
+  _genSwapCtx = null;
+  renderPlanGeneratorBody();
+}
+
+function genAddEx(dIdx) {
+  const inp = $(`#genAddInp_${dIdx}`);
+  const raw = (inp?.value || '').trim().toUpperCase();
+  if (!raw) return toast('Escreve o nome do exercício.');
+  const list = _genPlan && _genPlan.days[dIdx] && _genPlan.days[dIdx].exs;
+  if (!list) return;
+  if (list.some(x => nz(x.n) === nz(raw))) return toast('Esse exercício já está neste dia.');
+  const cat = EX_CAT_BY_NORM[nz(raw)];
+  const t = cat ? cat.t : inferExTypeFromName(raw);
+  list.push({ n: raw, sets: (t === 'dist' || t === 'time') ? 1 : 3, reps: t === 'sec' ? '45s' : '10–12 reps', t, m: cat ? cat.m : 'Livre' });
+  renderPlanGeneratorBody();
+}
+
+function applyStructuredPlan(planDays, mode) {
+  if (!planDays || !planDays.length) return toast('O plano não tem dias válidos.');
+  const addMode = mode === 'append';
+  if (addMode) {
+    ensureCustomPlansInit();
+  } else {
+    D.plans = { days: [], map: {}, sets: {} };
+  }
+  D.exTypes = D.exTypes || {};
+  D.exNotes = D.exNotes || {};
+
+  planDays.forEach(dObj => {
+    let dName = String(dObj.name || 'Treino').trim();
+    if (!dName) dName = 'Treino';
+    if (addMode && D.plans.days.some(x => nz(x) === nz(dName))) {
+      let k = 2;
+      while (D.plans.days.some(x => nz(x) === nz(`${dName} ${k}`))) k++;
+      dName = `${dName} ${k}`;
+    }
+    D.plans.days.push(dName);
+    D.plans.map[dName] = [];
+    D.plans.sets[dName] = {};
+    (dObj.exs || []).forEach(ex => {
+      const en = String(ex.n || '').trim().toUpperCase();
+      if (!en) return;
+      const z = nz(en);
+      if (!D.plans.map[dName].some(x => nz(x) === z)) {
+        D.plans.map[dName].push(en);
+        const sCnt = Math.max(1, Math.min(8, Math.round(+ex.sets || 3)));
+        D.plans.sets[dName][en] = sCnt;
+        if (ex.t && EX_TYPES[ex.t]) D.exTypes[z] = ex.t;
+        else if (!D.exTypes[z]) D.exTypes[z] = inferExTypeFromName(en);
+        if (ex.reps && !D.exNotes[z]) {
+          D.exNotes[z] = `Alvo: ${sCnt}×${ex.reps}`;
+        }
+      }
+    });
+  });
+
+  if (D.plans.days.length) day = D.plans.days[0];
+  draft = {}; tmpEx = {}; swapEx = {};
+  sd(true);
+  save();
+  flushCloudNow();
+  R();
+}
+
+function genConfirmPlan() {
+  if (!_genPlan || !_genPlan.days || !_genPlan.days.length) return;
+  if (D.plans && D.plans.days && D.plans.days.length && !confirm('Aplicar este novo plano? (Todo o teu histórico de treinos já guardados mantém-se intacto!)')) return;
+  applyStructuredPlan(_genPlan.days, 'replace');
+  const modal = $('#genModal'); if (modal) modal.remove();
+  toast(`⚡ Plano "${_genPlan.title}" ativado! Bom treino!`);
+}
+
+function renderPlanGeneratorBody() {
+  const body = $('#genBody');
+  if (!body) return;
+
+  if (_genStep === 1) {
+    const goals = [
+      ['hypertrophy', '💪 Hipertrofia', 'Ganhar massa muscular'],
+      ['fatloss',     '🔥 Recomposição', 'Perder gordura + tonificar'],
+      ['strength',    '🏋️ Força Bruta', 'Subir cargas nos principais'],
+      ['glutes',      '🍑 Glúteos & Pernas', 'Foco inferior + equilíbrio'],
+      ['hybrid',      '🏃 Híbrido', 'Ginásio + Corrida']
+    ];
+    const eqs = [
+      ['gym',     '🏢 Ginásio', 'Máquinas, barras e halteres'],
+      ['home_db', '🏠 Casa + Halteres', 'Halteres / elásticos'],
+      ['home_bw', '🤸 Só Peso Corporal', 'Sem equipamento']
+    ];
+    body.innerHTML = `
+      <div class="col-sm">
+        <div class="t-xxs upper t-dim fw-b">1. Qual é o teu objetivo principal?</div>
+        <div class="g2">
+          ${goals.map(([id, lbl, sub]) => `<button type="button" class="ob-tpl-btn ${_genCfg.goal === id ? 'on' : ''}" onclick="genSetCfg('goal','${id}')">
+            <b class="t-xs">${lbl}</b>
+            <span class="t-xxs t-dim">${sub}</span>
+          </button>`).join('')}
+        </div>
+      </div>
+
+      <div class="col-sm">
+        <div class="t-xxs upper t-dim fw-b">2. Onde vais treinar?</div>
+        <div class="g3">
+          ${eqs.map(([id, lbl, sub]) => `<button type="button" class="ob-tpl-btn ${_genCfg.eq === id ? 'on' : ''}" style="padding:8px" onclick="genSetCfg('eq','${id}')">
+            <b class="t-xs">${lbl}</b>
+            <span class="t-xxs t-dim">${sub}</span>
+          </button>`).join('')}
+        </div>
+      </div>
+
+      <div class="col-sm">
+        <div class="t-xxs upper t-dim fw-b">3. Quantos dias por semana?</div>
+        <div class="g5">
+          ${[2, 3, 4, 5, 6].map(n => `<button type="button" class="${_genCfg.days === n ? 'b' : 'g'} btn-xs btn-sq" onclick="genSetCfg('days',${n})">${n} dias</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="g2">
+        <div class="col-sm">
+          <div class="t-xxs upper t-dim fw-b">4. Experiência</div>
+          <div class="g3" style="gap:4px">
+            ${[['beg', 'Inic.'], ['inter', 'Interm.'], ['adv', 'Avanç.']].map(([k, l]) => `<button type="button" class="${_genCfg.level === k ? 'b' : 'g'} btn-xs btn-sq" style="padding:5px 3px" onclick="genSetCfg('level','${k}')">${l}</button>`).join('')}
+          </div>
+        </div>
+        <div class="col-sm">
+          <div class="t-xxs upper t-dim fw-b">Duração</div>
+          <div class="g2" style="gap:4px">
+            <button type="button" class="${_genCfg.dur === 'short' ? 'b' : 'g'} btn-xs btn-sq" onclick="genSetCfg('dur','short')">~35 min</button>
+            <button type="button" class="${_genCfg.dur === 'full' ? 'b' : 'g'} btn-xs btn-sq" onclick="genSetCfg('dur','full')">~60 min</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-sm">
+        <div class="t-xxs upper t-dim fw-b">5. Preferências opcionais</div>
+        <div class="ex-type-row">
+          <button type="button" class="ex-type-chip ${_genCfg.kneeSafe ? 'on' : ''}" onclick="genSetCfg('kneeSafe',${!_genCfg.kneeSafe})">🦵 Poupar joelhos</button>
+          <button type="button" class="ex-type-chip ${_genCfg.extraArms ? 'on' : ''}" onclick="genSetCfg('extraArms',${!_genCfg.extraArms})">💪 Extra braços</button>
+          <button type="button" class="ex-type-chip ${_genCfg.finCardio ? 'on' : ''}" onclick="genSetCfg('finCardio',${!_genCfg.finCardio})">🏃 Cardio no fim</button>
+        </div>
+      </div>
+
+      <button class="b btn-full mt2" onclick="genGeneratePreview()">⚡ Gerar o Meu Plano</button>`;
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="subbox row-between">
+      <div>
+        <b class="t-acc t-sm">${esc(_genPlan.title)}</b>
+        <div class="t-xxs t-dim">${esc(_genPlan.summary)}</div>
+      </div>
+      <button type="button" class="g btn-xs shrink0" onclick="_genStep=1;renderPlanGeneratorBody()">↩ Ajustar</button>
+    </div>
+    <div class="t-xxs t-dim">Toca em <b>🔄</b> em qualquer exercício para trocar por um equivalente que gostes mais, ou ajusta as séries.</div>
+
+    <div class="col-sm">
+      ${_genPlan.days.map((dObj, dIdx) => `<div class="pm-day-card">
+        <div class="row-between">
+          <b class="t-acc">${esc(dObj.name)}</b>
+          <span class="t-xxs t-dim">${dObj.exs.length} exercícios</span>
+        </div>
+        ${dObj.exs.map((ex, eIdx) => {
+          const isSwapOpen = _genSwapCtx && _genSwapCtx.dIdx === dIdx && _genSwapCtx.eIdx === eIdx;
+          const alts = isSwapOpen ? getCatalogAlternatives(ex.n, _genCfg.eq, _genCfg.kneeSafe) : [];
+          return `<div class="col-sm">
+            <div class="pm-ex-row">
+              <div class="f1" style="min-width:0">
+                <div class="t-xs fw-b trunc">${esc(ex.n)}</div>
+                <div class="t-xxs t-dim">${ex.sets} séries · ${esc(ex.reps)} · ${esc(ex.m || '')}</div>
+              </div>
+              <div class="row" style="gap:3px;flex-shrink:0">
+                <button type="button" class="${isSwapOpen ? 'b' : 'g'} btn-xs btn-sq" style="padding:2px 6px" onclick="genToggleSwap(${dIdx},${eIdx})" title="Trocar por equivalente">🔄</button>
+                <button type="button" class="g btn-xs btn-sq" style="padding:2px 6px" onclick="genStepSets(${dIdx},${eIdx},-1)" title="Menos 1 série">−</button>
+                <button type="button" class="g btn-xs btn-sq" style="padding:2px 6px" onclick="genStepSets(${dIdx},${eIdx},1)" title="Mais 1 série">+</button>
+                ${eIdx > 0 ? `<button type="button" class="g btn-xs btn-sq" style="padding:2px 5px" onclick="genMoveEx(${dIdx},${eIdx},-1)" title="Subir">↑</button>` : ''}
+                ${eIdx < dObj.exs.length - 1 ? `<button type="button" class="g btn-xs btn-sq" style="padding:2px 5px" onclick="genMoveEx(${dIdx},${eIdx},1)" title="Descer">↓</button>` : ''}
+                <button type="button" class="g btn-xs btn-sq btn-danger" style="padding:2px 5px" onclick="genDelEx(${dIdx},${eIdx})" title="Remover">✕</button>
+              </div>
+            </div>
+            ${isSwapOpen ? `<div class="gen-swap-tray">
+              <div class="t-xxs t-gold fw-b mb1">Escolhe um substituto para ${esc(ex.n)}:</div>
+              <div class="ex-type-row">
+                ${alts.length ? alts.map(a => `<button type="button" class="ex-type-chip" onclick="genApplySwap(${dIdx},${eIdx},'${jsEsc(a.n)}','${a.t}','${jsEsc(a.m)}')">${esc(a.n)}</button>`).join('') : '<span class="t-xxs t-mut">Sem equivalentes diretos neste equipamento.</span>'}
+              </div>
+            </div>` : ''}
+          </div>`;
+        }).join('')}
+        <div class="row mt1">
+          <input id="genAddInp_${dIdx}" class="i i-sm f1" placeholder="+ Adicionar exercício a ${esc(dObj.name)}..." onkeydown="if(event.key==='Enter')genAddEx(${dIdx})">
+          <button type="button" class="g btn-xs btn-sq shrink0" onclick="genAddEx(${dIdx})">+</button>
+        </div>
+      </div>`).join('')}
+    </div>
+
+    <div class="row mt2">
+      <button type="button" class="g btn-sm f1" onclick="_genStep=1;renderPlanGeneratorBody()">← Voltar</button>
+      <button type="button" class="b btn-sm f1" onclick="genConfirmPlan()">✅ Usar este Plano</button>
+    </div>`;
+}
+
+/* ===== COLAR PLANO EM TEXTO (WHATSAPP / NOTAS / PT) ===== */
+let _pastePlan = null;
+
+function parseTextPlan(raw) {
+  const lines = String(raw || '').split(/\r?\n/).map(l => l.trim());
+  const days = [];
+  let cur = null;
+
+  const isHeaderLine = line => {
+    if (!line) return false;
+    if (/^(?:===|---|\*\*|##)/.test(line)) return true;
+    if (/^(?:dia|treino|sessao|sessão|segunda|terca|terça|quarta|quinta|sexta|sabado|sábado|domingo|push|pull|legs|pernas|superior|inferior|upper|lower|full ?body|peito|costas|ombros|bracos|braços|gluteos|glúteos|cardio|corrida)\b/i.test(line)) {
+      if (/\d+\s*[x×]\s*\d+/i.test(line) && !/:/.test(line)) return false;
+      return true;
+    }
+    if (/:$/.test(line) && line.length <= 42) return true;
+    return false;
+  };
+
+  const parseExLine = line => {
+    let s = line.replace(/^[\-•*▪▸➤👉✅🏋️🏃🔥\d\)\.\s]+(?=[A-Za-zÀ-ÿ])/, '').trim();
+    if (!s || s.length < 2) return null;
+
+    let sets = 3, reps = '';
+    const m1 = s.match(/(\d)\s*(?:s[eé]ries?\s*)?[x×]\s*(\d+(?:[-–]\d+)?\s*(?:s|seg|min|m|km|reps?)?)/i);
+    if (m1) {
+      sets = Math.max(1, Math.min(8, parseInt(m1[1], 10) || 3));
+      reps = m1[2].trim();
+      s = s.replace(m1[0], ' ').trim();
+    } else {
+      const mKm = s.match(/(\d+(?:[.,]\d+)?\s*km)/i);
+      const mMin = s.match(/(\d+\s*(?:min|minutos))/i);
+      const mSec = s.match(/(\d+\s*(?:s|seg|segundos))/i);
+      if (mKm) { sets = 1; reps = mKm[1]; s = s.replace(mKm[0], ' ').trim(); }
+      else if (mMin) { sets = 1; reps = mMin[1]; s = s.replace(mMin[0], ' ').trim(); }
+      else if (mSec) { sets = 3; reps = mSec[1]; s = s.replace(mSec[0], ' ').trim(); }
+    }
+
+    s = s.replace(/[\-\–—:|,]+$/g, '').replace(/^[\-\–—:|,]+/g, '').replace(/\s{2,}/g, ' ').trim();
+    if (!s || s.length < 2) return null;
+
+    const z = nz(s);
+    const exactCat = EX_CAT_BY_NORM[z];
+    const name = exactCat ? exactCat.n : s.toUpperCase();
+    let t = exactCat ? exactCat.t : inferExTypeFromName(name);
+    if (/\d+\s*(?:s|seg)\b/i.test(reps)) t = 'sec';
+    else if (/\d+\s*km\b/i.test(reps)) t = 'dist';
+    else if (/\d+\s*min\b/i.test(reps) && (t === 'weight' || t === 'time')) t = 'time';
+    if ((t === 'dist' || t === 'time') && !m1) sets = 1;
+    return { n: name, sets, reps, t, m: exactCat ? exactCat.m : '' };
+  };
+
+  lines.forEach(line => {
+    if (!line) {
+      if (cur && cur.exs.length) cur = null;
+      return;
+    }
+    if (isHeaderLine(line)) {
+      const cleanHdr = line.replace(/^[=#*\-\s]+|[=#*\-:\s]+$/g, '').trim();
+      const colonIdx = line.indexOf(':');
+      if (colonIdx > 0 && colonIdx < line.length - 2 && !/^https?:/i.test(line)) {
+        const hdrName = line.slice(0, colonIdx).replace(/^[=#*\-\s]+/, '').trim();
+        const rest = line.slice(colonIdx + 1).trim();
+        cur = { name: hdrName || `Dia ${days.length + 1}`, exs: [] };
+        days.push(cur);
+        rest.split(/[,;]+/).forEach(part => {
+          const ex = parseExLine(part.trim());
+          if (ex) cur.exs.push(ex);
+        });
+      } else {
+        cur = { name: cleanHdr || `Dia ${days.length + 1}`, exs: [] };
+        days.push(cur);
+      }
+      return;
+    }
+    if (!cur) {
+      cur = { name: `Treino ${days.length + 1}`, exs: [] };
+      days.push(cur);
+    }
+    const ex = parseExLine(line);
+    if (ex) cur.exs.push(ex);
+  });
+
+  return days.filter(d => d.exs.length > 0);
+}
+
+function openPastePlanModal() {
+  _pastePlan = null;
+  const old = $('#pasteModal'); if (old) old.remove();
+  const o = document.createElement('div');
+  o.id = 'pasteModal';
+  o.className = 'modal-bg';
+  o.setAttribute('role', 'dialog');
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi hud-frame modal-box tl col" style="max-width:450px;max-height:90vh;overflow-y:auto">
+    <div class="row-between">
+      <div>
+        <div class="t-xxs upper t-acc fw-b">📋 Importar em 10 segundos</div>
+        <div class="t-lg fw-b hud-font">Colar Plano em Texto</div>
+      </div>
+      <button class="g btn-xs btn-sq" onclick="document.getElementById('pasteModal').remove()">✕</button>
+    </div>
+    <p class="t-xs t-dim">Cola o teu treino tal como o tens no <b>WhatsApp, Notas ou do teu PT</b>. A app deteta os dias, exercícios, séries e tipo de carga automaticamente.</p>
+    <textarea id="pastePlanTxt" class="i i-sm" rows="7" placeholder="Exemplo:&#10;Dia A - Peito e Tríceps&#10;Supino 4x10&#10;Supino Inclinado 3x12&#10;Elevação Lateral 3x15&#10;Tricep Corda 3x12&#10;&#10;Dia B - Costas e Bíceps&#10;Pulldown 4x10&#10;Remada Baixa 3x12&#10;Rosca Bicep 3x12&#10;Prancha 3x45s" oninput="pastePlanPreview()"></textarea>
+    <div id="pastePlanPrev" class="col-sm"></div>
+  </div>`;
+  document.body.append(o);
+  setTimeout(() => { const el = $('#pastePlanTxt'); if (el) el.focus(); }, 50);
+}
+
+function pastePlanPreview() {
+  const txt = ($('#pastePlanTxt')?.value || '').trim();
+  const box = $('#pastePlanPrev');
+  if (!box) return;
+  if (!txt) { _pastePlan = null; box.innerHTML = ''; return; }
+  _pastePlan = parseTextPlan(txt);
+  if (!_pastePlan.length) {
+    box.innerHTML = '<div class="subbox t-xs t-mut">Escreve pelo menos um exercício (ex: <b>Supino 4x10</b>).</div>';
+    return;
+  }
+  const totEx = _pastePlan.reduce((a, d) => a + d.exs.length, 0);
+  box.innerHTML = `
+    <div class="row-between t-xs">
+      <b class="t-acc">✅ Detetado: ${_pastePlan.length} ${_pastePlan.length === 1 ? 'dia' : 'dias'} · ${totEx} exercícios</b>
+    </div>
+    <div class="col-sm" style="max-height:30vh;overflow-y:auto">
+      ${_pastePlan.map(d => `<div class="subbox col-sm" style="padding:8px">
+        <b class="t-xs t-gold">${esc(d.name)}</b>
+        ${d.exs.map(e => {
+          const tm = EX_TYPES[e.t] || EX_TYPES.weight;
+          return `<div class="row-between t-xxs">
+            <span class="trunc"><b>${esc(e.n)}</b>${e.reps ? ` <span class="t-dim">(${e.sets}×${esc(e.reps)})</span>` : ` <span class="t-dim">(${e.sets} séries)</span>`}</span>
+            <span class="t-mut shrink0">${tm.ico} ${tm.short}</span>
+          </div>`;
+        }).join('')}
+      </div>`).join('')}
+    </div>
+    <div class="g2 mt1">
+      <button type="button" class="g btn-sm" onclick="pastePlanApply('append')">➕ Juntar aos meus</button>
+      <button type="button" class="b btn-sm" onclick="pastePlanApply('replace')">✅ Substituir plano</button>
+    </div>`;
+}
+
+function pastePlanApply(mode) {
+  if (!_pastePlan || !_pastePlan.length) return toast('Cola primeiro o texto do teu plano.');
+  if (mode === 'replace' && !confirm('Substituir o teu plano atual por este? (O teu histórico de treinos não se perde!)')) return;
+  applyStructuredPlan(_pastePlan, mode);
+  const modal = $('#pasteModal'); if (modal) modal.remove();
+  toast(`📋 Plano importado (${_pastePlan.length} ${_pastePlan.length === 1 ? 'dia' : 'dias'})!`);
 }
 
 const PLAN_TEMPLATES = {
@@ -4179,7 +5051,7 @@ const PLAN_TEMPLATES = {
     desc: 'Peito/Ombro/Trícep · Costas/Bícep · Pernas/Glúteo · Corrida',
     days: ['Push', 'Pull', 'Pernas', 'Corrida'],
     map: {
-      'Push': ['SUPINO', 'DESENVOLVIMENTO', 'ELEVAÇÃO LATERAL', 'TRICEP', 'FLEXÕES'],
+      'Push': ['SUPINO', 'DESENVOLVIMENTO', 'ELEVAÇÃO LATERAL', 'TRICEP CORDA', 'FLEXÕES'],
       'Pull': ['PULLDOWN', 'REMADA BAIXA', 'REMADA CURVADA', 'ROSCA BICEP', 'PRANCHA'],
       'Pernas': ['AGACHAMENTO', 'LEG PRESS', 'ELEVAÇÃO PÉLVICA', 'MESA FLEXORA', 'PANTURRILHA'],
       'Corrida': ['CORRIDA']
@@ -4190,7 +5062,7 @@ const PLAN_TEMPLATES = {
     desc: 'Superior A · Inferior A · Superior B · Inferior B · Corrida',
     days: ['Superior A', 'Inferior A', 'Superior B', 'Inferior B', 'Corrida'],
     map: {
-      'Superior A': ['SUPINO', 'REMADA CURVADA', 'DESENVOLVIMENTO', 'ROSCA BICEP', 'TRICEP'],
+      'Superior A': ['SUPINO', 'REMADA CURVADA', 'DESENVOLVIMENTO', 'ROSCA BICEP', 'TRICEP CORDA'],
       'Inferior A': ['AGACHAMENTO', 'ELEVAÇÃO PÉLVICA', 'LEG EXTENSION', 'MESA FLEXORA', 'PRANCHA'],
       'Superior B': ['SUPINO INCLINADO', 'PULLDOWN', 'ELEVAÇÃO LATERAL', 'FLEXÕES', 'ABDOMINAIS'],
       'Inferior B': ['DEADLIFT', 'LEG PRESS', 'BÚLGAROS', 'PANTURRILHA', 'PRANCHA'],
@@ -4204,8 +5076,41 @@ const PLAN_TEMPLATES = {
     map: {
       'Treino A': ['AGACHAMENTO', 'SUPINO', 'REMADA BAIXA', 'ELEVAÇÃO LATERAL', 'PRANCHA'],
       'Treino B': ['DEADLIFT', 'DESENVOLVIMENTO', 'PULLDOWN', 'ELEVAÇÃO PÉLVICA', 'ABDOMINAIS'],
-      'Treino C': ['LEG PRESS', 'SUPINO INCLINADO', 'REMADA CURVADA', 'ROSCA BICEP', 'TRICEP'],
+      'Treino C': ['LEG PRESS', 'SUPINO INCLINADO', 'REMADA CURVADA', 'ROSCA BICEP', 'TRICEP CORDA'],
       'Corrida': ['CORRIDA']
+    }
+  },
+  glute: {
+    label: '🍑 Glúteos & Pernas (4 dias)',
+    desc: 'Foco glúteos & pernas equilibrado com superior',
+    days: ['Glúteos A', 'Superior A', 'Glúteos B', 'Superior B'],
+    map: {
+      'Glúteos A': ['ELEVAÇÃO PÉLVICA', 'AGACHAMENTO', 'STIFF / RDL', 'CADEIRA ABDUTORA', 'PRANCHA'],
+      'Superior A': ['PULLDOWN', 'SUPINO COM HALTERES', 'REMADA BAIXA', 'ELEVAÇÃO LATERAL', 'ABDOMINAIS'],
+      'Glúteos B': ['ELEVAÇÃO PÉLVICA', 'BÚLGAROS', 'MESA FLEXORA', 'COICE NA POLIA', 'PANTURRILHA'],
+      'Superior B': ['DESENVOLVIMENTO', 'REMADA UNILATERAL', 'FLEXÕES', 'TRICEP CORDA', 'PRANCHA']
+    }
+  },
+  home: {
+    label: '🏠 Casa / Calistenia (Sem Pesos)',
+    desc: 'Corpo inteiro em casa só com peso corporal + corrida',
+    days: ['Empurrar & Core', 'Pernas & Glúteos', 'Puxar & Cardio'],
+    map: {
+      'Empurrar & Core': ['FLEXÕES', 'FLEXÕES PIKE', 'FUNDOS NO BANCO', 'PRANCHA', 'ABDOMINAIS'],
+      'Pernas & Glúteos': ['AGACHAMENTO LIVRE CORPO', 'BÚLGAROS', 'PONTE DE GLÚTEO', 'STEP UP', 'WALL SIT'],
+      'Puxar & Cardio': ['REMADA AUSTRALIANA', 'SUPERMAN LOMBAR', 'BURPEES', 'ELEVAÇÃO DE PERNAS', 'CORRIDA']
+    }
+  },
+  hybrid: {
+    label: '🏃 Híbrido (Força + Corrida 10K)',
+    desc: '2–3 dias de ginásio + 2 dias de corrida',
+    days: ['Superior', 'Inferior', 'Corrida Base', 'Full Body', 'Corrida Ritmo'],
+    map: {
+      'Superior': ['SUPINO', 'REMADA CURVADA', 'DESENVOLVIMENTO', 'PULLDOWN', 'PRANCHA'],
+      'Inferior': ['AGACHAMENTO', 'STIFF / RDL', 'ELEVAÇÃO PÉLVICA', 'PANTURRILHA', 'ABDOMINAIS'],
+      'Corrida Base': ['CORRIDA'],
+      'Full Body': ['DEADLIFT', 'SUPINO INCLINADO', 'REMADA BAIXA', 'BÚLGAROS', 'PRANCHA'],
+      'Corrida Ritmo': ['CORRIDA']
     }
   },
   empty: {
@@ -4221,12 +5126,22 @@ function pmApplyTemplate(key) {
   if (!tpl) return;
   if (D.plans && D.plans.days && D.plans.days.length && !confirm(`Substituir o teu plano atual pelo modelo "${tpl.label}"?
 (O histórico de treinos já guardados não se perde!)`)) return;
-  D.plans = { days: tpl.days.slice(), map: JSON.parse(JSON.stringify(tpl.map)) };
+  D.plans = { days: tpl.days.slice(), map: JSON.parse(JSON.stringify(tpl.map)), sets: {} };
   day = D.plans.days[0];
   save();
   toast('✅ Modelo aplicado!');
   openPlanManager();
   R();
+}
+
+function pmResetDefault() {
+  if (!confirm('Voltar ao plano original deste perfil? (O teu histórico de treinos mantém-se intacto!)')) return;
+  delete D.plans;
+  day = getDays()[0];
+  save();
+  const modal = $('#pmModal'); if (modal) modal.remove();
+  R();
+  toast('↩ Plano original reposto!');
 }
 
 function pmAddDay() {
@@ -4237,6 +5152,7 @@ function pmAddDay() {
   if (D.plans.days.some(d => nz(d) === nz(name))) return toast('Já existe um dia com esse nome.');
   D.plans.days.push(name);
   D.plans.map[name] = [];
+  D.plans.sets[name] = {};
   day = name;
   save();
   openPlanManager();
@@ -4253,6 +5169,7 @@ function pmRenameDay(idx) {
   D.plans.days[idx] = nw;
   D.plans.map[nw] = D.plans.map[oldName] || [];
   delete D.plans.map[oldName];
+  if (D.plans.sets && D.plans.sets[oldName]) { D.plans.sets[nw] = D.plans.sets[oldName]; delete D.plans.sets[oldName]; }
   if (draft[oldName]) { draft[nw] = draft[oldName]; delete draft[oldName]; sd(); }
   if (day === oldName) day = nw;
   save();
@@ -4268,6 +5185,7 @@ function pmDelDay(idx) {
 (Os treinos já guardados no Histórico mantêm-se.)`)) return;
   D.plans.days.splice(idx, 1);
   delete D.plans.map[name];
+  if (D.plans.sets) delete D.plans.sets[name];
   if (day === name) day = D.plans.days[0];
   save();
   openPlanManager();
@@ -4284,7 +5202,37 @@ function pmAddEx(dIdx) {
   D.exTypes = D.exTypes || {};
   D.exTypes[nz(name)] = t;
   const list = D.plans.map[dName] = D.plans.map[dName] || [];
-  if (!list.some(x => nz(x) === nz(name))) list.push(name);
+  if (!list.some(x => nz(x) === nz(name))) {
+    list.push(name);
+    D.plans.sets[dName] = D.plans.sets[dName] || {};
+    D.plans.sets[dName][name] = (t === 'dist' || t === 'time') ? 1 : 3;
+  }
+  save();
+  openPlanManager();
+  R();
+}
+
+function pmMoveEx(dIdx, exIdx, dir) {
+  ensureCustomPlansInit();
+  const dName = D.plans.days[dIdx];
+  const list = D.plans.map[dName] || [];
+  const ni = exIdx + dir;
+  if (ni < 0 || ni >= list.length) return;
+  const tmp = list[exIdx]; list[exIdx] = list[ni]; list[ni] = tmp;
+  save();
+  openPlanManager();
+  R();
+}
+
+function pmStepSets(dIdx, exIdx, delta) {
+  ensureCustomPlansInit();
+  const dName = D.plans.days[dIdx];
+  const ex = (D.plans.map[dName] || [])[exIdx];
+  if (!ex) return;
+  D.plans.sets[dName] = D.plans.sets[dName] || {};
+  const cur = getPlanSetCount(dName, ex, ex);
+  D.plans.sets[dName][ex] = Math.max(1, Math.min(8, cur + delta));
+  if (draft[dName] && draft[dName][ex]) delete draft[dName][ex];
   save();
   openPlanManager();
   R();
@@ -4295,7 +5243,8 @@ function pmDelEx(dIdx, exIdx) {
   const dName = D.plans.days[dIdx];
   const list = D.plans.map[dName] || [];
   if (exIdx >= 0 && exIdx < list.length) {
-    list.splice(exIdx, 1);
+    const rem = list.splice(exIdx, 1)[0];
+    if (D.plans.sets && D.plans.sets[dName]) delete D.plans.sets[dName][rem];
     save();
     openPlanManager();
     R();
@@ -4314,13 +5263,19 @@ function openPlanManager() {
   o.id = 'pmModal';
   o.className = 'modal-bg';
   o.setAttribute('role', 'dialog');
-  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:440px;max-height:88vh;overflow-y:auto">
+  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:450px;max-height:88vh;overflow-y:auto">
     <div class="row-between">
       <div>
         <div class="t-xxs upper t-acc fw-b">⚙️ Personalização</div>
         <div class="t-lg fw-b hud-font">Os Meus Treinos</div>
       </div>
       <button class="g btn-xs btn-sq" onclick="document.getElementById('pmModal').remove()">✕</button>
+    </div>
+
+    <div class="g2">
+      <button type="button" class="b btn-xs" onclick="document.getElementById('pmModal').remove();openPlanGenerator()">✨ Criar Plano à Medida</button>
+      <button type="button" class="g btn-xs" onclick="document.getElementById('pmModal').remove();openPastePlanModal()">📋 Colar Plano em Texto</button>
     </div>
 
     <div class="row">
@@ -4341,9 +5296,16 @@ function openPlanManager() {
           </div>
           ${exs.length ? exs.map((ex, ei) => {
             const tm = EX_TYPES[getExType(ex)] || EX_TYPES.weight;
+            const sCnt = getPlanSetCount(dName, ex, ex);
             return `<div class="pm-ex-row">
-              <span class="trunc"><b>${esc(ex)}</b> <span class="t-xxs t-dim">· ${tm.ico} ${tm.short}</span></span>
-              <button class="g btn-xs btn-sq btn-danger" style="padding:2px 6px" onclick="pmDelEx(${dIdx},${ei})">✕</button>
+              <span class="trunc f1"><b>${esc(ex)}</b> <span class="t-xxs t-dim">· ${sCnt}× · ${tm.ico}</span></span>
+              <div class="row" style="gap:3px;flex-shrink:0">
+                <button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmStepSets(${dIdx},${ei},-1)" title="Menos 1 série">−</button>
+                <button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmStepSets(${dIdx},${ei},1)" title="Mais 1 série">+</button>
+                ${ei > 0 ? `<button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmMoveEx(${dIdx},${ei},-1)" title="Subir">↑</button>` : ''}
+                ${ei < exs.length - 1 ? `<button class="g btn-xs btn-sq" style="padding:2px 5px" onclick="pmMoveEx(${dIdx},${ei},1)" title="Descer">↓</button>` : ''}
+                <button class="g btn-xs btn-sq btn-danger" style="padding:2px 6px" onclick="pmDelEx(${dIdx},${ei})">✕</button>
+              </div>
             </div>`;
           }).join('') : `<div class="t-xxs t-mut">Sem exercícios ainda — adiciona abaixo.</div>`}
           <div class="row mt1">
@@ -4358,12 +5320,13 @@ function openPlanManager() {
     </div>
 
     <details class="pt2">
-      <summary class="t-xs t-gold fw-b">📋 Carregar um modelo pronto</summary>
+      <summary class="t-xs t-gold fw-b">📋 Carregar um modelo pronto (${Object.keys(PLAN_TEMPLATES).length})</summary>
       <div class="col-sm mt2">
         ${Object.entries(PLAN_TEMPLATES).map(([k, t]) => `<button type="button" class="ob-tpl-btn" onclick="pmApplyTemplate('${k}')"><b class="t-xs">${t.label}</b><span class="t-xxs t-dim">${t.desc}</span></button>`).join('')}
       </div>
     </details>
 
+    ${!P.customPlans ? `<button type="button" class="g btn-xs btn-full" onclick="pmResetDefault()">↩ Repor plano original (${esc(P.defaultName)})</button>` : ''}
     <button class="b btn-sm btn-full mt1" onclick="document.getElementById('pmModal').remove()">Concluir</button>
   </div>`;
   document.body.append(o);
@@ -5174,8 +6137,8 @@ function finMergeWith(otherDay, targetDay) {
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(targetDay);
   const mergedEx = (targetDay === otherDay ? sumOth.validEx.concat(sumCur.validEx) : sumCur.validEx.concat(sumOth.validEx));
   if (!mergedEx.length) return toast('Introduz pelo menos uma série com reps.');
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day];
-  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay];
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; delete swapEx[day];
+  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay]; delete swapEx[otherDay];
   day = targetDay;
   cPick = 0; sd(true);
   commitWorkoutSession(targetDay, dVal, mergedEx, false, null);
@@ -5191,7 +6154,7 @@ function finSaveAllDrafts() {
     const sum = getDraftSummary(dName);
     if (!sum.validEx.length) return;
     const dVal = (dName === day && $('#dt') && $('#dt').value) || getDayDate(dName);
-    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName];
+    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName]; delete swapEx[dName];
     commitWorkoutSession(dName, dVal, sum.validEx, false, null, idx < lastIdx);
   });
   cPick = 0; sd(true);
@@ -5377,7 +6340,7 @@ function fin(opts) {
     }
   }
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(day);
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; cPick = 0; sd(true);
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; delete swapEx[day]; cPick = 0; sd(true);
   commitWorkoutSession(day, dVal, sum.validEx, isEdit, oldS, false);
 }
 
@@ -5407,6 +6370,7 @@ function hEdit(i) {
   dvByDay[day] = s.d;
   tmpEx[day] = [];
   delete cardioPick[day];
+  delete swapEx[day];
   const baseAndCustom = getPlanEx(day).concat((D.cx && D.cx[day]) || []);
   const cardioSlotName = baseAndCustom.find(isGenericCardioSlot) || '';
   const dr = {};
@@ -5452,6 +6416,7 @@ function cancelEdit() {
     delete tmpEx[day];
     delete dvByDay[day];
     delete cardioPick[day];
+    delete swapEx[day];
     editIdx = -1;
     sd();
     toast('Edição cancelada');
@@ -12851,7 +13816,7 @@ function imp(t) {
       if (o.px && !D.px) D.px = o.px;
       if (o.exTypes) D.exTypes = Object.assign({}, D.exTypes || {}, o.exTypes);
       if (o.exNotes && typeof o.exNotes === 'object') D.exNotes = Object.assign({}, D.exNotes || {}, o.exNotes);
-      if (o.plans && P.customPlans) D.plans = o.plans;
+      if (o.plans && Array.isArray(o.plans.days) && o.plans.days.length) D.plans = o.plans;
       Object.entries(o.cx || {}).forEach(([k, v]) => D.cx[k] = [...new Set([...(D.cx[k] || []), ...v])]);
     } else {
       pushAutoBk('Antes de importar CSV');
@@ -12905,7 +13870,7 @@ function rz() {
   pushAutoBk('Antes de apagar todos os dados');
   editIdx = -1; raceEditId = '';
   const keepDuo = (DUO && DUO.url) ? { url: DUO.url, room: DUO.room, me: DUO.me, ...(DUO.partnerName ? { partnerName: DUO.partnerName } : {}) } : undefined;
-  const keepPlans = (P.customPlans && D.plans) ? D.plans : undefined;
+  const keepPlans = D.plans ? D.plans : undefined;
   D = { p: Object.assign({}, P.defaultProfile, { v81XpOff: 0 }, P.isFriendsApp ? { gender: P.isMidina ? 'f' : 'm' } : {}), ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, u: {}, races: [], racesDel: [], mch: {}, ts: Date.now(), ...(keepPlans ? { plans: keepPlans } : {}), ...(keepDuo ? { duo: keepDuo } : {}) };
   save();
   flushCloudNow();
@@ -13743,6 +14708,7 @@ function boot() {
       if (z.dv && typeof z.dv === 'string' && !Object.keys(dvByDay).length) dvByDay[day] = z.dv;
       tmpEx = z.tmpEx || {};
       cardioPick = z.cardioPick || {};
+      swapEx = z.swapEx || {};
     }
   } catch (e) {}
   _lastActiveDay = td();
