@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v10.1 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v10.2 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -10,13 +10,35 @@ if (!P) throw new Error('PROFILE não encontrado. Garante que config.js carrega 
 if (P.theme === 'midina') document.documentElement.setAttribute('data-theme', 'midina');
 
 const APP_PALETTES = [
-  { id: 'esmeralda', name: 'Esmeralda',           sub: 'Neon clássico',        hex: '#39ff88', c2: '#16a34a', soft: '#7dffb3', rgb: '57, 255, 136',  ink: '#04210f', bg1: '#0c201a', bg2: '#06080f', bgS: '#0e281e' },
-  { id: 'safira',    name: 'Safira',              sub: 'Azul elétrico',        hex: '#38bdf8', c2: '#0284c7', soft: '#7dd3fc', rgb: '56, 189, 248',  ink: '#041321', bg1: '#0b1c32', bg2: '#06080f', bgS: '#0e2440' },
-  { id: 'monarca',   name: 'Monarca das Sombras', sub: 'Violeta · Solo HUD',   hex: '#a855f7', c2: '#7c3aed', soft: '#d8b4fe', rgb: '168, 85, 247',  ink: '#140524', bg1: '#1a0f2e', bg2: '#06080f', bgS: '#22133d' },
-  { id: 'carmesim',  name: 'Forja Carmesim',      sub: 'Vermelho intenso',     hex: '#ff5a5f', c2: '#dc2626', soft: '#fda4af', rgb: '255, 90, 95',   ink: '#240507', bg1: '#240f15', bg2: '#06080f', bgS: '#2e121a' },
-  { id: 'ouro',      name: 'Obsidiana & Ouro',    sub: 'Dourado real',         hex: '#ffd166', c2: '#d97706', soft: '#fef08a', rgb: '255, 209, 102', ink: '#1f1502', bg1: '#1f1a0d', bg2: '#06080f', bgS: '#292210' }
+  { id: 'sistema',   name: 'Sistema',             sub: 'Azul Holográfico · SL', hex: '#00d4ff', c2: '#0077ff', soft: '#80eaff', rgb: '0, 212, 255',   ink: '#02131f', bg1: '#051a33', bg2: '#04070e', bgS: '#072447' },
+  { id: 'monarca',   name: 'Monarca das Sombras', sub: 'Violeta · Arise',       hex: '#b366ff', c2: '#7c3aed', soft: '#e0b8ff', rgb: '179, 102, 255', ink: '#140426', bg1: '#190b30', bg2: '#05060d', bgS: '#241045' },
+  { id: 'carmesim',  name: 'Red Gate',            sub: 'Alerta Carmesim',       hex: '#ff425e', c2: '#dc2626', soft: '#ffa3b2', rgb: '255, 66, 94',   ink: '#240409', bg1: '#260a12', bg2: '#06060b', bgS: '#330d18' },
+  { id: 'esmeralda', name: 'Esmeralda',           sub: 'Neon clássico',         hex: '#39ff88', c2: '#16a34a', soft: '#7dffb3', rgb: '57, 255, 136',  ink: '#04210f', bg1: '#0a1f18', bg2: '#05080d', bgS: '#0d291f' },
+  { id: 'safira',    name: 'Safira',              sub: 'Azul elétrico',         hex: '#38bdf8', c2: '#0284c7', soft: '#7dd3fc', rgb: '56, 189, 248',  ink: '#041321', bg1: '#0a1b30', bg2: '#05080d', bgS: '#0e2440' },
+  { id: 'ouro',      name: 'Obsidiana & Ouro',    sub: 'Dourado real',          hex: '#ffd166', c2: '#d97706', soft: '#fef08a', rgb: '255, 209, 102', ink: '#1f1502', bg1: '#1f190c', bg2: '#06080d', bgS: '#29210f' }
 ];
 const PALETTE_KEY = P.storageKey + '_palette_v10';
+const UI_STYLE_KEY = P.storageKey + '_ui_v102';
+function getUiStyle() {
+  try {
+    const v = localStorage.getItem(UI_STYLE_KEY);
+    if (v === 'classic' || v === 'system') return v;
+  } catch (e) {}
+  return 'system';
+}
+function applyUiStyle(style, persist) {
+  const st = style === 'classic' ? 'classic' : 'system';
+  if (persist) {
+    try { localStorage.setItem(UI_STYLE_KEY, st); } catch (e) {}
+  }
+  document.documentElement.setAttribute('data-ui', st);
+  return st;
+}
+function pickUiStyle(style) {
+  const st = applyUiStyle(style, true);
+  toast(st === 'system' ? '⚡ Visual Sistema (Solo Leveling) ativado!' : '🫧 Visual Clássico (Obsidiana) ativado!');
+  R();
+}
 function getDefaultPaletteId() {
   return P.theme === 'midina' ? 'safira' : 'esmeralda';
 }
@@ -56,12 +78,17 @@ function pickPalette(id) {
 }
 function vPaletteCfg() {
   const active = getActivePalette();
+  const uiSt = getUiStyle();
   return `<div class="c col-sm">
     <div class="row-between">
-      <b class="t-acc">🎨 Tema &amp; Paleta de Cores</b>
+      <b class="t-acc">🎨 Estilo &amp; Paleta do Sistema</b>
       <span class="chip chip-ok">${esc(active.name)}</span>
     </div>
-    <div class="t-xs t-dim">Fundo Obsidiana com destaque à tua escolha — atualiza botões, navegação, aura do herói e gráficos.</div>
+    <div class="g2 mt1">
+      <button type="button" class="${uiSt === 'system' ? 'b' : 'g'} btn-xs btn-sq" onclick="pickUiStyle('system')">⚡ Sistema (Solo)</button>
+      <button type="button" class="${uiSt === 'classic' ? 'b' : 'g'} btn-xs btn-sq" onclick="pickUiStyle('classic')">🫧 Clássico</button>
+    </div>
+    <div class="t-xs t-dim mt1">${uiSt === 'system' ? 'Janelas holográficas angulares com 4 cantoneiras HUD, botões técnicos e alertas [ ! ] do Sistema.' : 'Cartões arredondados Obsidiana com a paleta de cor que escolheres.'}</div>
     <div class="pal-grid mt1">
       ${APP_PALETTES.map(pal => {
         const on = pal.id === active.id;
@@ -76,6 +103,7 @@ function vPaletteCfg() {
     </div>
   </div>`;
 }
+applyUiStyle(getUiStyle(), false);
 applyPalette(getActivePalette().id, false);
 
 const $ = s => document.querySelector(s);
@@ -88,15 +116,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v10.1';
+const APP_VER = 'v10.2';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Visual v10: Obsidiana, 5 Paletas, Ícones SVG & Ginásio Pro',
+  title: 'Modo Sistema (Solo Leveling HUD) & Paleta Holográfica',
   items: [
-    '🎨 Novo visual Obsidiana com 5 paletas à escolha em ⚙️ Dados: Esmeralda, Safira, Monarca das Sombras, Forja Carmesim e Obsidiana & Ouro — muda botões, gráficos, aura e fundo.',
-    '🧭 Barra inferior com ícones vetoriais SVG que brilham na cor do tema + barra superior e modais com vidro translúcido e abertura estilo Bottom Sheet no telemóvel.',
-    '✅ Modo Ginásio Pro: caixas de peso/reps maiores (sem auto-zoom no iPhone) + botão ✓ em cada série que marca concluída e arranca o temporizador de descanso automaticamente!'
+    '⚡ Novo Visual Sistema (Solo Leveling): cartões holográficos angulares com 4 cantoneiras HUD, scanlines subtis, botões técnicos, barras de XP/HP com ponta luminosa e alertas [ ! ] do Sistema.',
+    '💠 Nova paleta «Sistema» (Azul Holográfico #00d4ff) + «Monarca das Sombras» e «Red Gate» afinadas.',
+    '🎛️ Alterna a qualquer momento em ⚙️ Dados → Estilo & Paleta entre o Modo Sistema (Solo Leveling) e o Modo Clássico (arredondado).'
   ]
 };
 

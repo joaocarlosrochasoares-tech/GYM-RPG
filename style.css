@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v10.0 — Obsidian HUD Design System (João, Midina & Liga de Amigos)
+   GYM RPG v10.2 — Solo Leveling System & Obsidian HUD Design System (João, Midina & Liga de Amigos)
    Fundo Obsidiana neutro · 5 Paletas controladas por [data-palette]
    ========================================================================== */
 
@@ -61,32 +61,37 @@
   --day-cols: 5;
 }
 
-/* 5 Paletas Selecionáveis (v10.0) */
+/* 6 Paletas Selecionáveis (v10.2) */
+[data-palette="sistema"] {
+  --accent: #00d4ff; --accent-2: #0077ff; --accent-soft: #80eaff; --accent-rgb: 0, 212, 255; --accent-ink: #02131f;
+  --border-hi: rgba(0, 212, 255, 0.52);
+}
+[data-palette="monarca"] {
+  --accent: #b366ff; --accent-2: #7c3aed; --accent-soft: #e0b8ff; --accent-rgb: 179, 102, 255; --accent-ink: #140426;
+  --border-hi: rgba(179, 102, 255, 0.52);
+}
+[data-palette="carmesim"] {
+  --accent: #ff425e; --accent-2: #dc2626; --accent-soft: #ffa3b2; --accent-rgb: 255, 66, 94; --accent-ink: #240409;
+  --border-hi: rgba(255, 66, 94, 0.52);
+}
 [data-palette="esmeralda"] {
   --accent: #39ff88; --accent-2: #16a34a; --accent-soft: #7dffb3; --accent-rgb: 57, 255, 136; --accent-ink: #04210f;
-  --border-hi: rgba(57, 255, 136, 0.42);
+  --border-hi: rgba(57, 255, 136, 0.46);
 }
 [data-palette="safira"] {
   --accent: #38bdf8; --accent-2: #0284c7; --accent-soft: #7dd3fc; --accent-rgb: 56, 189, 248; --accent-ink: #041321;
-  --border-hi: rgba(56, 189, 248, 0.42);
-}
-[data-palette="monarca"] {
-  --accent: #a855f7; --accent-2: #7c3aed; --accent-soft: #d8b4fe; --accent-rgb: 168, 85, 247; --accent-ink: #140524;
-  --border-hi: rgba(168, 85, 247, 0.46);
-}
-[data-palette="carmesim"] {
-  --accent: #ff5a5f; --accent-2: #dc2626; --accent-soft: #fda4af; --accent-rgb: 255, 90, 95; --accent-ink: #240507;
-  --border-hi: rgba(255, 90, 95, 0.46);
+  --border-hi: rgba(56, 189, 248, 0.46);
 }
 [data-palette="ouro"] {
   --accent: #ffd166; --accent-2: #d97706; --accent-soft: #fef08a; --accent-rgb: 255, 209, 102; --accent-ink: #1f1502;
-  --border-hi: rgba(255, 209, 102, 0.46);
+  --border-hi: rgba(255, 209, 102, 0.50);
 }
 
 /* Reset & Tipografia */
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
+  background: var(--bg-deep);
   scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
   -webkit-tap-highlight-color: transparent;
 }
@@ -1185,7 +1190,7 @@ video.tug-fighter.mirror { transform: scaleX(-1) scale(var(--tug-vid-mirror-scal
   gap: 8px;
 }
 
-.bet-locked { border-color: rgba(57, 255, 136, 0.42); }
+.bet-locked { border-color: var(--border-hi); }
 .bet-pending { border-color: rgba(255, 209, 102, 0.55); background: rgba(45, 28, 6, 0.65); }
 
 .bet-msg {
@@ -4002,4 +4007,346 @@ details.c summary::-webkit-details-marker { display: none; }
     overflow-y: auto;
     animation: sheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
+}
+/* ==========================================================================
+   v10.2: MODO SISTEMA (SOLO LEVELING HOLOGRAPHIC HUD)
+   Ativado via [data-ui="system"] · Alternável em ⚙️ Dados
+   ========================================================================== */
+[data-ui="system"] {
+  --bg-deep: #04070e;
+  --bg-surface: rgba(7, 13, 24, 0.84);
+  --bg-surface-2: rgba(5, 10, 19, 0.80);
+  --bg-elevated: rgba(9, 16, 30, 0.94);
+  --bg-nav: rgba(5, 10, 20, 0.86);
+  --bg-input: rgba(4, 8, 16, 0.92);
+  --hero-bg: #050a14;
+  --border: rgba(var(--accent-rgb), 0.24);
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+
+/* Topbar Sistema com linha de projeção holográfica */
+[data-ui="system"] .topbar {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.08) 0%, transparent 100%), var(--bg-nav);
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.36);
+  box-shadow: 0 2px 20px rgba(var(--accent-rgb), 0.14), inset 0 -1px 0 rgba(var(--accent-rgb), 0.22);
+}
+
+[data-ui="system"] .brand-title {
+  letter-spacing: 1.8px;
+  text-shadow: 0 0 14px rgba(var(--accent-rgb), 0.72), 0 0 28px rgba(var(--accent-rgb), 0.28);
+}
+
+[data-ui="system"] .chip {
+  border-radius: 4px;
+  border-color: rgba(var(--accent-rgb), 0.28);
+  background: rgba(var(--accent-rgb), 0.07);
+  letter-spacing: 0.3px;
+}
+
+[data-ui="system"] .chip-ok {
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent), var(--accent);
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.48);
+}
+
+/* Navegação Inferior — Painel HUD Técnico */
+[data-ui="system"] #bnav {
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.09) 0%, rgba(5, 10, 20, 0.92) 32%, rgba(4, 8, 16, 0.96) 100%);
+  border: 1px solid rgba(var(--accent-rgb), 0.38);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75), 0 0 20px rgba(var(--accent-rgb), 0.16), inset 0 1px 0 rgba(var(--accent-rgb), 0.42), inset 0 -1px 0 rgba(var(--accent-rgb), 0.22);
+}
+
+[data-ui="system"] .bnav-btn {
+  border-radius: 4px;
+}
+
+[data-ui="system"] .bnav-btn.on {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.22) 0%, rgba(var(--accent-rgb), 0.05) 100%);
+  box-shadow: inset 0 0 12px rgba(var(--accent-rgb), 0.16);
+}
+
+[data-ui="system"] .bnav-btn.on::after {
+  left: 14%;
+  right: 14%;
+  height: 2px;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 0 0 6px #fff, 0 0 12px var(--accent), 0 0 20px var(--accent);
+}
+
+/* Sub-abas angulares */
+[data-ui="system"] .subtabs {
+  border-radius: 6px;
+  background: rgba(4, 9, 18, 0.85);
+  border: 1px solid rgba(var(--accent-rgb), 0.24);
+}
+
+[data-ui="system"] .subtab {
+  border-radius: 4px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+
+[data-ui="system"] .subtab.on {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.24), rgba(var(--accent-rgb), 0.08));
+  border-color: rgba(var(--accent-rgb), 0.52);
+  color: #fff;
+  text-shadow: 0 0 8px rgba(var(--accent-rgb), 0.65);
+  box-shadow: inset 0 0 12px rgba(var(--accent-rgb), 0.16);
+}
+
+/* Janelas Holográficas do Sistema (.c, .c-hi, .hud-frame) */
+[data-ui="system"] .c {
+  position: relative;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(0deg, rgba(var(--accent-rgb), 0.022) 0px, rgba(var(--accent-rgb), 0.022) 1px, transparent 1px, transparent 3px),
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.10) 0%, rgba(var(--accent-rgb), 0.015) 22%, rgba(var(--accent-rgb), 0.005) 78%, rgba(var(--accent-rgb), 0.07) 100%),
+    var(--bg-surface);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.55),
+    0 0 16px rgba(var(--accent-rgb), 0.08),
+    inset 0 1px 0 rgba(var(--accent-rgb), 0.34),
+    inset 0 -1px 0 rgba(var(--accent-rgb), 0.22),
+    inset 0 0 18px rgba(var(--accent-rgb), 0.05);
+}
+
+/* 4 Cantoneiras HUD nos cartões em destaque e painéis */
+[data-ui="system"] .c-hi,
+[data-ui="system"] .hud-frame {
+  border-color: rgba(var(--accent-rgb), 0.52);
+  background:
+    linear-gradient(var(--accent), var(--accent)) top left / 14px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) top left / 2px 14px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) top right / 14px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) top right / 2px 14px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom left / 14px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom left / 2px 14px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom right / 14px 2px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom right / 2px 14px no-repeat,
+    repeating-linear-gradient(0deg, rgba(var(--accent-rgb), 0.026) 0px, rgba(var(--accent-rgb), 0.026) 1px, transparent 1px, transparent 3px),
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.14) 0%, rgba(var(--accent-rgb), 0.02) 26%, rgba(var(--accent-rgb), 0.01) 74%, rgba(var(--accent-rgb), 0.10) 100%),
+    var(--bg-surface);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.62),
+    0 0 24px rgba(var(--accent-rgb), 0.18),
+    inset 0 0 22px rgba(var(--accent-rgb), 0.09);
+}
+
+[data-ui="system"] .hud-frame::before,
+[data-ui="system"] .hud-frame::after {
+  display: none;
+}
+
+[data-ui="system"] .c-warn {
+  border-color: rgba(255, 209, 102, 0.56);
+  background:
+    linear-gradient(180deg, rgba(255, 209, 102, 0.12) 0%, rgba(34, 24, 6, 0.80) 100%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 209, 102, 0.45);
+}
+
+[data-ui="system"] .subbox,
+[data-ui="system"] .almost-item,
+[data-ui="system"] .mch-item,
+[data-ui="system"] .ach-card,
+[data-ui="system"] .rpg-attr-item,
+[data-ui="system"] .lg-rank-row,
+[data-ui="system"] .lg-couple-card,
+[data-ui="system"] .duel-card,
+[data-ui="system"] .race-card,
+[data-ui="system"] .race-up-card,
+[data-ui="system"] .tug-card,
+[data-ui="system"] .tug-stat-box,
+[data-ui="system"] .bet-card,
+[data-ui="system"] .pal-card,
+[data-ui="system"] .h2h-row,
+[data-ui="system"] .lg-crown-card,
+[data-ui="system"] .guide-item,
+[data-ui="system"] .musc-rank-row {
+  border-radius: 5px;
+  border-color: rgba(var(--accent-rgb), 0.20);
+}
+
+[data-ui="system"] .hero-box,
+[data-ui="system"] .visit-hero-stage,
+[data-ui="system"] .ar-boss-stage,
+[data-ui="system"] .mb-card {
+  border-radius: 8px;
+}
+
+[data-ui="system"] .hero-hud-pill {
+  border-radius: 5px;
+  background: rgba(4, 10, 20, 0.86);
+  border-color: rgba(var(--accent-rgb), 0.46);
+  box-shadow: inset 0 0 10px rgba(var(--accent-rgb), 0.14);
+}
+
+/* Botões Técnicos do Sistema */
+[data-ui="system"] .b,
+[data-ui="system"] .g {
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+[data-ui="system"] .b {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.14) 100%), var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+[data-ui="system"] .g {
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.10) 0%, rgba(var(--accent-rgb), 0.03) 100%);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  box-shadow: inset 0 1px 0 rgba(var(--accent-rgb), 0.18);
+}
+
+[data-ui="system"] .g:hover {
+  border-color: rgba(var(--accent-rgb), 0.52);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+[data-ui="system"] .btn-danger {
+  border-color: rgba(255, 66, 94, 0.42);
+  background: rgba(255, 66, 94, 0.09);
+}
+
+/* Inputs & Modo Ginásio Pro no estilo Sistema */
+[data-ui="system"] .i {
+  border-radius: 4px;
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  border-bottom: 2px solid rgba(var(--accent-rgb), 0.44);
+  background: rgba(3, 7, 15, 0.90);
+}
+
+[data-ui="system"] .i:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 14px rgba(var(--accent-rgb), 0.34);
+}
+
+[data-ui="system"] .set-row {
+  border-radius: 5px;
+}
+
+[data-ui="system"] .set-chk,
+[data-ui="system"] .set-del {
+  border-radius: 4px;
+}
+
+[data-ui="system"] .set-chk {
+  border-color: rgba(var(--accent-rgb), 0.30);
+  background: rgba(var(--accent-rgb), 0.06);
+}
+
+[data-ui="system"] .workout-dock {
+  border-radius: 8px;
+  border-color: rgba(var(--accent-rgb), 0.50);
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.10) 0%, rgba(6, 11, 22, 0.94) 100%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.68), 0 0 20px rgba(var(--accent-rgb), 0.16), inset 0 1px 0 rgba(var(--accent-rgb), 0.42);
+}
+
+/* Barras de XP / Progresso / HP com ponta luminosa de energia */
+[data-ui="system"] .bar-track,
+[data-ui="system"] .pv-track,
+[data-ui="system"] .ach-prog-track,
+[data-ui="system"] .rpg-attr-track,
+[data-ui="system"] .lg-bar-track,
+[data-ui="system"] .ar-hp-track {
+  border-radius: 3px;
+  background: rgba(var(--accent-rgb), 0.10);
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+}
+
+[data-ui="system"] .bar-fill,
+[data-ui="system"] .ach-prog-fill,
+[data-ui="system"] .rpg-attr-fill,
+[data-ui="system"] .lg-bar-fill,
+[data-ui="system"] .ar-hp-fill {
+  border-radius: 2px;
+  position: relative;
+  overflow: visible;
+}
+
+[data-ui="system"] .bar-fill::after,
+[data-ui="system"] .ar-hp-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 3.5px;
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff, 0 0 12px var(--accent);
+  border-radius: 1px;
+}
+
+[data-ui="system"] .ar-hp-fill::after {
+  box-shadow: 0 0 6px #ffffff, 0 0 12px #ef4444;
+}
+
+[data-ui="system"] .stk-bar {
+  border-radius: 2px;
+}
+
+/* Toasts — Notificação [ ! ] do Sistema */
+@keyframes sysToastIn {
+  from { opacity: 0; transform: scaleY(0.82) translateY(8px); }
+  to   { opacity: 1; transform: scaleY(1) translateY(0); }
+}
+
+[data-ui="system"] .toast {
+  border-radius: 4px;
+  border: 1px solid rgba(var(--accent-rgb), 0.58);
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.16) 0%, rgba(5, 11, 22, 0.96) 35%, rgba(5, 11, 22, 0.96) 65%, rgba(var(--accent-rgb), 0.12) 100%);
+  color: #f8fafc;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.72), 0 0 18px rgba(var(--accent-rgb), 0.24);
+  animation: sysToastIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-ui="system"] .toast:not(.toast-av)::before {
+  content: '[ ! ]';
+  display: inline-block;
+  margin-right: 7px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 800;
+  color: var(--accent);
+  text-shadow: 0 0 8px rgba(var(--accent-rgb), 0.8);
+  letter-spacing: 0.5px;
+}
+
+/* Modais — Janela de Sistema Holográfica */
+[data-ui="system"] .modal-box,
+[data-ui="system"] .vic-box,
+[data-ui="system"] .visit-hero-box,
+[data-ui="system"] .tour-modal-box,
+[data-ui="system"] .upd-modal-box {
+  border-radius: 6px;
+  border: 1px solid rgba(var(--accent-rgb), 0.55);
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  box-shadow: 0 16px 46px rgba(0, 0, 0, 0.82), 0 0 32px rgba(var(--accent-rgb), 0.22), inset 0 0 26px rgba(var(--accent-rgb), 0.08);
+}
+
+@media (max-width: 640px) {
+  [data-ui="system"] .modal-box,
+  [data-ui="system"] .vic-box,
+  [data-ui="system"] .visit-hero-box,
+  [data-ui="system"] .tour-modal-box,
+  [data-ui="system"] .upd-modal-box {
+    border-radius: 10px 10px 0 0;
+    border-bottom: none;
+  }
+}
+
+[data-ui="system"] .ar-chest-btn {
+  border-radius: 4px;
+  letter-spacing: 0.8px;
 }
