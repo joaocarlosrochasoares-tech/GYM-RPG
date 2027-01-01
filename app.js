@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.19 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v10.0 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -8,6 +8,73 @@ const P = window.PROFILE;
 if (!P) throw new Error('PROFILE não encontrado. Garante que config.js carrega antes de app.js.');
 
 if (P.theme === 'midina') document.documentElement.setAttribute('data-theme', 'midina');
+
+const APP_PALETTES = [
+  { id: 'esmeralda', name: 'Esmeralda',           sub: 'Neon clássico',        hex: '#39ff88', c2: '#16a34a', soft: '#7dffb3', rgb: '57, 255, 136',  ink: '#04210f', bg1: '#0c201a', bg2: '#06080f', bgS: '#0e281e' },
+  { id: 'safira',    name: 'Safira',              sub: 'Azul elétrico',        hex: '#38bdf8', c2: '#0284c7', soft: '#7dd3fc', rgb: '56, 189, 248',  ink: '#041321', bg1: '#0b1c32', bg2: '#06080f', bgS: '#0e2440' },
+  { id: 'monarca',   name: 'Monarca das Sombras', sub: 'Violeta · Solo HUD',   hex: '#a855f7', c2: '#7c3aed', soft: '#d8b4fe', rgb: '168, 85, 247',  ink: '#140524', bg1: '#1a0f2e', bg2: '#06080f', bgS: '#22133d' },
+  { id: 'carmesim',  name: 'Forja Carmesim',      sub: 'Vermelho intenso',     hex: '#ff5a5f', c2: '#dc2626', soft: '#fda4af', rgb: '255, 90, 95',   ink: '#240507', bg1: '#240f15', bg2: '#06080f', bgS: '#2e121a' },
+  { id: 'ouro',      name: 'Obsidiana & Ouro',    sub: 'Dourado real',         hex: '#ffd166', c2: '#d97706', soft: '#fef08a', rgb: '255, 209, 102', ink: '#1f1502', bg1: '#1f1a0d', bg2: '#06080f', bgS: '#292210' }
+];
+const PALETTE_KEY = P.storageKey + '_palette_v10';
+function getDefaultPaletteId() {
+  return P.theme === 'midina' ? 'safira' : 'esmeralda';
+}
+function getSavedPaletteId() {
+  try {
+    const v = localStorage.getItem(PALETTE_KEY);
+    if (v && APP_PALETTES.some(x => x.id === v)) return v;
+  } catch (e) {}
+  return '';
+}
+function getActivePalette() {
+  const id = getSavedPaletteId() || getDefaultPaletteId();
+  return APP_PALETTES.find(x => x.id === id) || APP_PALETTES[0];
+}
+function applyPalette(id, persist) {
+  const pal = APP_PALETTES.find(x => x.id === id) || getActivePalette();
+  if (persist) {
+    try { localStorage.setItem(PALETTE_KEY, pal.id); } catch (e) {}
+  }
+  document.documentElement.setAttribute('data-palette', pal.id);
+  P.accentHex = pal.hex;
+  P.accent2 = pal.c2;
+  P.accentSoft = pal.soft;
+  P.accentRgb = pal.rgb;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', pal.bg2);
+  if (typeof BG !== 'undefined' && BG) { BG.gradKey = ''; if (typeof drawStaticAppBg === 'function') drawStaticAppBg(); }
+  if (typeof HA !== 'undefined' && HA) { HA.pts = []; HA.baseKey = ''; }
+  return pal;
+}
+function pickPalette(id) {
+  const pal = applyPalette(id, true);
+  toast(`🎨 Paleta ativada: ${pal.name}`);
+  R();
+}
+function vPaletteCfg() {
+  const active = getActivePalette();
+  return `<div class="c col-sm">
+    <div class="row-between">
+      <b class="t-acc">🎨 Tema &amp; Paleta de Cores</b>
+      <span class="chip chip-ok">${esc(active.name)}</span>
+    </div>
+    <div class="t-xs t-dim">Fundo Obsidiana com destaque à tua escolha — atualiza botões, navegação, aura do herói e gráficos.</div>
+    <div class="pal-grid mt1">
+      ${APP_PALETTES.map(pal => {
+        const on = pal.id === active.id;
+        return `<button type="button" class="pal-card ${on ? 'on' : ''}" style="--pal-c:${pal.hex};--pal-rgb:${pal.rgb}" onclick="pickPalette('${pal.id}')">
+          <span class="pal-swatch" style="background:linear-gradient(135deg,${pal.soft},${pal.hex} 55%,${pal.c2})"></span>
+          <span class="col-sm tl" style="gap:1px;min-width:0">
+            <b class="t-xs trunc">${esc(pal.name)}</b>
+            <span class="t-xxs t-dim trunc">${esc(pal.sub)}</span>
+          </span>
+        </button>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+applyPalette(getActivePalette().id, false);
 
 const $ = s => document.querySelector(s);
 const KEY = P.storageKey;
@@ -19,15 +86,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.19';
+const APP_VER = 'v10.0';
 const APP_CHANGELOG = {
   ver: APP_VER,
   date: '01/01/2027',
-  title: 'Notificação Mensal Única & Troca Automática do Mega-Boss',
+  title: 'Visual v10: Obsidiana, 5 Paletas, Ícones SVG & Ginásio Pro',
   items: [
-    '📆 Resumo do Mês (e aviso semanal) garantidos só 1 vez por mês/semana — deixam de reaparecer ao reabrir a app ou sincronizar a nuvem.',
-    '🐉 Troca automática do Mega-Boss & Boss Semanal na viragem de dia/mês: atualiza nome, badge, vídeo/imagem e partículas sem ficar preso no mês anterior.',
-    '🎬 Forçar atualização agora limpa também a cache de vídeos/imagens para carregar logo novos vídeos do Mega-Boss.'
+    '🎨 Novo visual Obsidiana com 5 paletas à escolha em ⚙️ Dados: Esmeralda, Safira, Monarca das Sombras, Forja Carmesim e Obsidiana & Ouro — muda botões, gráficos, aura e fundo.',
+    '🧭 Barra inferior com ícones vetoriais SVG que brilham na cor do tema + barra superior e modais com vidro translúcido e abertura estilo Bottom Sheet no telemóvel.',
+    '✅ Modo Ginásio Pro: caixas de peso/reps maiores (sem auto-zoom no iPhone) + botão ✓ em cada série que marca concluída e arranca o temporizador de descanso automaticamente!'
   ]
 };
 
@@ -103,7 +170,7 @@ let lgSub = 'rank';   // 'raid' | 'rank' | 'feed'
 let lgPeriod = 'wk';  // 'wk' | 'prev' | 'mo'
 let lgMetric = 'rel'; // 'rel' | 'xp' | 'km' | 'tr'
 let nxType = 'weight';
-let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, rs = 0;
+let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, setDone = {}, rs = 0;
 let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
 let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h', _lastActiveDay = '';
@@ -638,7 +705,7 @@ function xpE(e, kg) {
 let _sdT = null;
 function flushDraftNow() {
   clearTimeout(_sdT); _sdT = null;
-  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick })); } catch (e) {}
+  try { localStorage.setItem(P.draftKey, JSON.stringify({ draft, dvByDay, tmpEx, cardioPick, setDone })); } catch (e) {}
 }
 const sd = immediate => {
   if (immediate) return flushDraftNow();
@@ -3259,6 +3326,25 @@ function sp() {
 
 /* ===== SECÇÃO 2: TREINO (REGISTAR + TEMPORIZADOR + HISTÓRICO) ===== */
 let restSec = 0, restEnd = 0, restTimer = null, _audioCtx = null;
+const REST_PREF_KEY = P.storageKey + '_rest_pref';
+let restPrefSec = 90, autoRestOn = true;
+try {
+  const rp = JSON.parse(localStorage.getItem(REST_PREF_KEY) || 'null');
+  if (rp && typeof rp === 'object') {
+    if ([60, 90, 120, 180].includes(+rp.sec)) restPrefSec = +rp.sec;
+    if (typeof rp.auto === 'boolean') autoRestOn = rp.auto;
+  }
+} catch (e) {}
+function saveRestPref() {
+  try { localStorage.setItem(REST_PREF_KEY, JSON.stringify({ sec: restPrefSec, auto: autoRestOn })); } catch (e) {}
+}
+function toggleAutoRest() {
+  autoRestOn = !autoRestOn;
+  saveRestPref();
+  const btn = $('#autoRestBtn');
+  if (btn) btn.className = (autoRestOn ? 'b' : 'g') + ' btn-xs btn-sq';
+  toast(autoRestOn ? `⏱️ Auto-descanso ligado (${restPrefSec === 180 ? '3m' : restPrefSec + 's'} ao marcar ✓)` : 'Auto-descanso pausado');
+}
 const SND_KEY = P.storageKey + '_rest_snd';
 let SND = { vol: 140, tone: 'gym' };
 try {
@@ -3447,7 +3533,15 @@ function checkRestTick() {
   }
 }
 
-function startRest(sec) {
+function startRest(sec, keepPref) {
+  if (!keepPref && [60, 90, 180].includes(+sec)) {
+    restPrefSec = +sec;
+    saveRestPref();
+    [60, 90, 180].forEach(v => {
+      const b = $('#rp_' + v);
+      if (b) b.className = (restPrefSec === v ? 'b' : 'g') + ' btn-xs btn-sq';
+    });
+  }
   unlockAudio();
   reqWakeLock();
   clearInterval(restTimer);
@@ -3809,16 +3903,20 @@ function vLog() {
       </div>` : ''}
       ${prTargetTxt(effN)}
       ${plateau ? `<div class="ex-plateau-pill">⚠️ Estagnado há ${plateau.count} sessões — tenta +1 rep, micro-carga ou variar o estímulo</div>` : ''}
-      <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span></div>
-      ${st.map(([w, r], j) => `<div id="sr_${i}_${j}" class="set-row">
-        <span class="t-xs t-mut num">${j + 1}</span>
-        <input class="i i-sm" inputmode="decimal" aria-label="${esc(h1)}, série ${j + 1}" placeholder="${cx ? esc(c[0]) : bw ? '0' : 'kg'}" value="${esc(w)}" oninput="sv(${i},${j},0,${isTmW ? 'normTimeInp(this,event)' : 'this.value'})">
-        <input class="i i-sm" inputmode="${isTm ? 'decimal' : 'numeric'}" aria-label="${esc(h2)}, série ${j + 1}" placeholder="${cx ? esc(c[1]) : 'reps'}" value="${esc(r)}" oninput="sv(${i},${j},1,${isTm ? 'normTimeInp(this,event)' : 'this.value'})">
+      <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span><span class="tr">OK</span></div>
+      ${st.map(([w, r], j) => {
+        const isDone = !!(setDone[day] && setDone[day][n] && setDone[day][n][j]);
+        return `<div id="sr_${i}_${j}" class="set-row${isDone ? ' set-done' : ''}">
+        <span class="t-xs t-mut num tc">${j + 1}</span>
+        <input class="i i-set" inputmode="decimal" aria-label="${esc(h1)}, série ${j + 1}" placeholder="${cx ? esc(c[0]) : bw ? '0' : 'kg'}" value="${esc(w)}" oninput="sv(${i},${j},0,${isTmW ? 'normTimeInp(this,event)' : 'this.value'})">
+        <input class="i i-set" inputmode="${isTm ? 'decimal' : 'numeric'}" aria-label="${esc(h2)}, série ${j + 1}" placeholder="${cx ? esc(c[1]) : 'reps'}" value="${esc(r)}" oninput="sv(${i},${j},1,${isTm ? 'normTimeInp(this,event)' : 'this.value'})">
         <div class="set-act">
           <span id="pr_${i}_${j}" class="pr-tag hidden">🏅 PR</span>
-          ${st.length > 1 ? `<button class="set-del" onclick="delSet(${i},${j})" title="Apagar série" aria-label="Apagar série ${j + 1}">✕</button>` : ''}
+          <button type="button" id="chk_${i}_${j}" class="set-chk ${isDone ? 'on' : ''}" onclick="toggleSetDone(${i},${j})" title="Marcar série concluída" aria-label="Concluir série ${j + 1}">✓</button>
+          ${st.length > 1 ? `<button type="button" class="set-del" onclick="delSet(${i},${j})" title="Apagar série" aria-label="Apagar série ${j + 1}">✕</button>` : ''}
         </div>
-      </div>`).join('')}
+      </div>`;
+      }).join('')}
       <div class="row-between mt2">
         <button class="g btn-xs" onclick="as(${i})">+ Série</button>
         <span id="vo${i}" class="t-xxs tr ${cx ? 't-mut' : 't-soft'}">${cx ? 'Cardio · XP pelas kcal estimadas' : ''}</span>
@@ -3853,10 +3951,11 @@ function vLog() {
         <span id="restVal" class="rest-time-sm num">${fmtRest(restSec)}</span>
       </div>
       <div class="row" style="gap:4px">
-        <button class="g btn-xs btn-sq" onclick="startRest(60)">60s</button>
-        <button class="g btn-xs btn-sq" onclick="startRest(90)">90s</button>
-        <button class="g btn-xs btn-sq" onclick="startRest(180)">3m</button>
-        <button id="restStop" class="g btn-xs btn-sq btn-danger ${restSec > 0 ? '' : 'hidden'}" onclick="stopRest()">✕</button>
+        <button type="button" id="rp_60" class="${restPrefSec === 60 ? 'b' : 'g'} btn-xs btn-sq" onclick="startRest(60)">60s</button>
+        <button type="button" id="rp_90" class="${restPrefSec === 90 ? 'b' : 'g'} btn-xs btn-sq" onclick="startRest(90)">90s</button>
+        <button type="button" id="rp_180" class="${restPrefSec === 180 ? 'b' : 'g'} btn-xs btn-sq" onclick="startRest(180)">3m</button>
+        <button type="button" id="autoRestBtn" class="${autoRestOn ? 'b' : 'g'} btn-xs btn-sq" onclick="toggleAutoRest()" title="Iniciar descanso automaticamente ao marcar ✓">⚡</button>
+        <button type="button" id="restStop" class="g btn-xs btn-sq btn-danger ${restSec > 0 ? '' : 'hidden'}" onclick="stopRest()">✕</button>
       </div>
     </div>
     <div id="sumv" class="pt2"></div>
@@ -3979,10 +4078,26 @@ function upd() {
 
 const sv = (i, j, c, v) => { draft[day][EX(day)[i]][j][c] = v; upd(); sd(); pingTrainingPresence(false); };
 const as = i => { draft[day][EX(day)[i]].push(['', '']); sd(); R(); };
+function toggleSetDone(i, j) {
+  const name = EX(day)[i];
+  if (!name) return;
+  setDone[day] = setDone[day] || {};
+  const arr = setDone[day][name] = setDone[day][name] || [];
+  const next = !arr[j];
+  arr[j] = next;
+  const row = $(`#sr_${i}_${j}`), btn = $(`#chk_${i}_${j}`);
+  if (row) row.classList.toggle('set-done', next);
+  if (btn) btn.classList.toggle('on', next);
+  sd();
+  pingTrainingPresence(false);
+  if (next && autoRestOn) startRest(restPrefSec, true);
+}
+
 function delSet(i, j) {
   const name = EX(day)[i], arr = draft[day] && draft[day][name];
   if (!arr || arr.length <= 1) return;
   arr.splice(j, 1);
+  if (setDone[day] && setDone[day][name]) setDone[day][name].splice(j, 1);
   sd(); R();
 }
 
@@ -4575,18 +4690,18 @@ async function generateAndShareCard(opts) {
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  const isMid = P.theme === 'midina';
-  const acc = P.accentHex || '#39ff88';
+  const pal = getActivePalette();
+  const acc = pal.hex || P.accentHex || '#39ff88';
 
-  // Fundo gradiente dark-RPG
+  // Fundo gradiente dark-RPG Obsidiana + Paleta ativa
   const bg = ctx.createRadialGradient(W * 0.5, 160, 40, W * 0.5, H * 0.5, 680);
-  bg.addColorStop(0, isMid ? '#0d2645' : '#0d3320');
-  bg.addColorStop(1, isMid ? '#040b16' : '#04100a');
+  bg.addColorStop(0, pal.bgS || pal.bg1);
+  bg.addColorStop(1, pal.bg2 || '#06080f');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
   // Grelha subtil
-  ctx.strokeStyle = isMid ? 'rgba(56,189,248,0.06)' : 'rgba(57,255,136,0.06)';
+  ctx.strokeStyle = `rgba(${pal.rgb},0.065)`;
   ctx.lineWidth = 1;
   for (let x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
   for (let y = 0; y < H; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
@@ -5077,8 +5192,8 @@ function finMergeWith(otherDay, targetDay) {
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(targetDay);
   const mergedEx = (targetDay === otherDay ? sumOth.validEx.concat(sumCur.validEx) : sumCur.validEx.concat(sumOth.validEx));
   if (!mergedEx.length) return toast('Introduz pelo menos uma série com reps.');
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day];
-  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay];
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; delete setDone[day];
+  delete draft[otherDay]; delete tmpEx[otherDay]; delete dvByDay[otherDay]; delete cardioPick[otherDay]; delete setDone[otherDay];
   day = targetDay;
   cPick = 0; sd(true);
   commitWorkoutSession(targetDay, dVal, mergedEx, false, null);
@@ -5094,7 +5209,7 @@ function finSaveAllDrafts() {
     const sum = getDraftSummary(dName);
     if (!sum.validEx.length) return;
     const dVal = (dName === day && $('#dt') && $('#dt').value) || getDayDate(dName);
-    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName];
+    delete draft[dName]; delete tmpEx[dName]; delete dvByDay[dName]; delete cardioPick[dName]; delete setDone[dName];
     commitWorkoutSession(dName, dVal, sum.validEx, false, null, idx < lastIdx);
   });
   cPick = 0; sd(true);
@@ -5280,7 +5395,7 @@ function fin(opts) {
     }
   }
   const dVal = ($('#dt') && $('#dt').value) || getDayDate(day);
-  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; cPick = 0; sd(true);
+  delete draft[day]; delete tmpEx[day]; delete dvByDay[day]; delete cardioPick[day]; delete setDone[day]; cPick = 0; sd(true);
   commitWorkoutSession(day, dVal, sum.validEx, isEdit, oldS, false);
 }
 
@@ -5355,6 +5470,7 @@ function cancelEdit() {
     delete tmpEx[day];
     delete dvByDay[day];
     delete cardioPick[day];
+    delete setDone[day];
     editIdx = -1;
     sd();
     toast('Edição cancelada');
@@ -6685,11 +6801,11 @@ function initAppBg() {
 function drawStaticAppBg() {
   const { ctx, w, h, mode } = BG;
   if (!ctx || !w || !h) return;
-  const isMid = P.theme === 'midina';
-  const pal = mode === 'atrophy' ? { bg1: '#1f070c', bg2: '#080204' }
-            : mode === 'deload'  ? { bg1: '#1c1808', bg2: '#080703' }
-            : mode === 'streak'  ? { bg1: isMid ? '#0b1e36' : '#0b2e1b', bg2: isMid ? '#030914' : '#030e08' }
-            :                      { bg1: isMid ? '#08182b' : '#092316', bg2: isMid ? '#030812' : '#030d08' };
+  const ap = getActivePalette();
+  const pal = mode === 'atrophy' ? { bg1: '#1d080d', bg2: '#06080f' }
+            : mode === 'deload'  ? { bg1: '#1c1709', bg2: '#06080f' }
+            : mode === 'streak'  ? { bg1: ap.bgS, bg2: ap.bg2 }
+            :                      { bg1: ap.bg1, bg2: ap.bg2 };
   const grad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.5, Math.max(w, h));
   grad.addColorStop(0, pal.bg1); grad.addColorStop(1, pal.bg2);
   ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
@@ -6748,13 +6864,13 @@ function renderAppBg(ts) {
 
   const { ctx, w, h, pts, pulses, ptr, mode } = BG;
   if (!ctx || !w || !h) return;
-  const isMid = P.theme === 'midina';
-  const pal = mode === 'atrophy' ? { main: '#ff4d6d', sec: '255,77,109', bg1: '#1f070c', bg2: '#080204' }
-            : mode === 'deload'  ? { main: '#ffd166', sec: '255,209,102', bg1: '#1c1808', bg2: '#080703' }
-            : mode === 'streak'  ? { main: P.accentHex, sec: P.accentRgb, spark: '#ffcc33', bg1: isMid ? '#0b1e36' : '#0b2e1b', bg2: isMid ? '#030914' : '#030e08' }
-            :                      { main: P.accentHex, sec: P.accentRgb, bg1: isMid ? '#08182b' : '#092316', bg2: isMid ? '#030812' : '#030d08' };
+  const ap = getActivePalette();
+  const pal = mode === 'atrophy' ? { main: '#ff4d6d', sec: '255,77,109', bg1: '#1d080d', bg2: '#06080f' }
+            : mode === 'deload'  ? { main: '#ffd166', sec: '255,209,102', bg1: '#1c1709', bg2: '#06080f' }
+            : mode === 'streak'  ? { main: ap.hex, sec: ap.rgb, spark: '#ffd166', bg1: ap.bgS, bg2: ap.bg2 }
+            :                      { main: ap.hex, sec: ap.rgb, bg1: ap.bg1, bg2: ap.bg2 };
 
-  const gKey = `${w}x${h}_${mode}_${isMid ? 1 : 0}`;
+  const gKey = `${w}x${h}_${mode}_${ap.id}`;
   if (BG.gradKey !== gKey) {
     const grad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.5, Math.max(w, h));
     grad.addColorStop(0, pal.bg1); grad.addColorStop(1, pal.bg2);
@@ -11703,6 +11819,7 @@ let obState = { name: '', gender: 'm', kg: '', cm: '', pin: '', recPin: '', tpl:
 function obPickGender(g) {
   obState.gender = g === 'f' ? 'f' : 'm';
   if (P.applyFriendProfile) P.applyFriendProfile({ name: obState.name || 'Atleta', gender: obState.gender });
+  applyPalette(getActivePalette().id, false);
   R();
 }
 
@@ -11777,6 +11894,7 @@ async function obSubmit(forceRecover) {
   const prof = { name, gender: recGender === 'f' ? 'f' : 'm', slug, pin: finalPin, onboarded: true };
   localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
   if (P.applyFriendProfile) P.applyFriendProfile(prof);
+  applyPalette(getActivePalette().id, false);
   Object.keys(VU).forEach(k => delete VU[k]);
   VBAD.clear();
   HA.pts = []; HA.baseKey = ''; BG.gradKey = '';
@@ -11914,6 +12032,7 @@ function friendSaveProfile() {
   const prof = { name, gender, slug, pin: finalPin, onboarded: true };
   localStorage.setItem(P.friendProfileKey, JSON.stringify(prof));
   if (P.applyFriendProfile) P.applyFriendProfile(prof);
+  applyPalette(getActivePalette().id, false);
   Object.keys(VU).forEach(k => delete VU[k]);
   VBAD.clear();
   HA.pts = []; HA.baseKey = ''; BG.gradKey = '';
@@ -12871,6 +12990,7 @@ function vDados() {
     </div>
 
     ${vProfilePhotoCfg()}
+    ${vPaletteCfg()}
     ${vRestSoundCfg()}
   ${vEcoModeCfg()}
     ${hasCoupleRoom() ? vLootCfg() : ''}
@@ -12922,6 +13042,7 @@ function vDados() {
   </div>
 
   ${vProfilePhotoCfg()}
+  ${vPaletteCfg()}
 
   <div class="c col-sm">
     <div class="row-between">
@@ -13521,27 +13642,29 @@ function renderTopbar() {
   const top = $('#topbar');
   if (!top) return;
   const s = S();
-  const T = { off: '☁️ Ligar', local: '☁️ Entrar', expired: '🔄 Reconectar', sync: '☁️ Sync…', ok: '☁️ Nuvem', err: '⚠️ Erro' };
+  const T = { off: 'Ligar', local: 'Entrar', expired: 'Reconectar', sync: 'Sync…', ok: 'Nuvem', err: 'Erro' };
   const fbOn = !!(DUO.url && fbSyncEnabled());
   const fbActive = !!(fbOn && CL.fbOk);
   const cloudOk = CL.st === 'ok' || fbActive;
+  const cloudSyncing = CL.st === 'sync' || (fbOn && CL.fbSyncing);
   const cloudLbl = CL.st === 'ok'
-    ? '☁️ Nuvem'
+    ? 'Nuvem'
     : fbActive
-      ? '☁️ Auto'
+      ? 'Auto'
       : fbOn
-        ? (CL.fbSyncing ? '☁️ Sync…' : CL.fbErr ? '⚠️ Sync' : '☁️ A ligar')
-        : (T[CL.st] || '☁️');
+        ? (CL.fbSyncing ? 'Sync…' : CL.fbErr ? 'Erro' : 'A ligar')
+        : (T[CL.st] || 'Nuvem');
   const cloudClick = (fbOn || (CL.st !== 'local' && CL.st !== 'expired')) ? "V='d';R()" : 'gLogin()';
+  const dotCls = cloudOk ? 'ok' : cloudSyncing ? 'sync' : 'warn';
   top.innerHTML = `<div class="topbar-inner">
     <div class="brand" onclick="V='h';R()">
       <span class="brand-title">GYM RPG</span>
       <span class="brand-sub">${esc(P.subtitle)}</span>
     </div>
     <div class="top-actions">
-      <button id="topRestChip" class="chip chip-rest ${restSec > 0 ? '' : 'hidden'}" onclick="V='t';subT='log';R()" title="Temporizador de descanso ativo">⏱️ <span id="topRestVal" class="num">${fmtRest(restSec)}</span></button>
+      <button id="topRestChip" class="chip chip-rest ${restSec > 0 ? '' : 'hidden'}" onclick="V='t';subT='log';R()" title="Temporizador de descanso ativo"><span class="num" id="topRestVal">${fmtRest(restSec)}</span></button>
       <button class="chip ${s.mult ? 'chip-ok' : ''}" onclick="V='h';R()" title="Streak">${s.mult ? '🔥 ' + s.stk + 'd' : 'Nv ' + s.lv}</button>
-      <button class="chip ${cloudOk ? '' : 'chip-warn'}" onclick="${cloudClick}">${cloudLbl}</button>
+      <button class="chip ${cloudOk ? '' : 'chip-warn'}" onclick="${cloudClick}" title="Estado da nuvem"><span class="status-dot ${dotCls}"></span>${cloudLbl}</button>
     </div>
   </div>`;
 }
@@ -13550,6 +13673,14 @@ function hasProgAlert() {
   try { const s = S(); return !!(s && s.racesMeta && s.racesMeta.due && s.racesMeta.due.length > 0); } catch (e) { return false; }
 }
 
+const NAV_SVGS = {
+  h: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 4.5 5.5v6c0 5 3.3 8.8 7.5 10 4.2-1.2 7.5-5 7.5-10v-6L12 2.5Z"/><path d="M12 7.5v8M9 10.5h6"/></svg>',
+  t: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>',
+  a: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 2.5c.8 3.2-1.4 5.2-2.6 6.8-1.4 1.8-2.4 3.4-2.4 5.7a5.5 5.5 0 0 0 11 0c0-3.1-1.9-5.5-3.4-7.4-.4 1.5-1.3 2.5-2.6 2.9.6-2.5.8-5.1 0-8Z"/></svg>',
+  p: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17.5 9.5 11.5l4 4L20.5 7.5"/><path d="M15.5 7.5h5v5"/></svg>',
+  d: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>'
+};
+
 function renderBnav() {
   const nav = $('#bnav');
   if (!nav) return;
@@ -13557,11 +13688,11 @@ function renderBnav() {
   const arAl = hasArenaAlert();
   const prAl = hasProgAlert();
   const items = [
-    ['h', '⚔️', 'Herói', al],
-    ['t', '🏋️', 'Treino', false],
-    ['a', '🔥', 'Arena', arAl],
-    ['p', '📈', 'Progresso', prAl],
-    ['d', '⚙️', 'Dados', false]
+    ['h', NAV_SVGS.h, 'Herói', al],
+    ['t', NAV_SVGS.t, 'Treino', false],
+    ['a', NAV_SVGS.a, 'Arena', arAl],
+    ['p', NAV_SVGS.p, 'Progresso', prAl],
+    ['d', NAV_SVGS.d, 'Dados', false]
   ];
   nav.innerHTML = `<div class="bnav-inner">${items.map(([k, ico, lbl, dot]) => `
     <button class="bnav-btn ${V === k ? 'on' : ''}" onclick="V='${k}';R();scrollTo(0,0)">
@@ -13631,6 +13762,7 @@ function boot() {
       if (z.dv && typeof z.dv === 'string' && !Object.keys(dvByDay).length) dvByDay[day] = z.dv;
       tmpEx = z.tmpEx || {};
       cardioPick = z.cardioPick || {};
+      setDone = z.setDone || {};
     }
   } catch (e) {}
   _lastActiveDay = td();
