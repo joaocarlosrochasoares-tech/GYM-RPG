@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GYM RPG v9.16 — Motor Partilhado (João, Midina & Liga de Amigos)
+   GYM RPG v9.18 — Motor Partilhado (João, Midina & Liga de Amigos)
    Lê toda a configuração específica a partir de window.PROFILE (config.js)
    ========================================================================== */
 'use strict';
@@ -19,14 +19,15 @@ const sharedMedia = f => MEDIA_BASE + f;
 const IC = ['🛡️', '🦵', '⚓', '🔥'];
 const LG = P.legacyDays || {};
 const EMB = 'embutido';
-const APP_VER = 'v9.16';
+const APP_VER = 'v9.18';
 const APP_CHANGELOG = {
   ver: APP_VER,
-  date: '30/12/2026',
-  title: 'Reversão Automática da Recompensa do Boss após Edição',
+  date: '01/01/2027',
+  title: 'Notificação Mensal Única & Troca Automática do Mega-Boss',
   items: [
-    '↩ Reversão automática do Baú: se um treino for editado ou apagado e o Boss da semana voltar a ter HP, o troféu, o vale, o Tier/Pressão e os +200 XP são revertidos automaticamente nos dois telemóveis.',
-    '🛡️ Validação no Baú: o baú do Boss só pode ser aberto quando o HP chega efetivamente a 0.'
+    '📆 Resumo do Mês (e aviso semanal) garantidos só 1 vez por mês/semana — deixam de reaparecer ao reabrir a app ou sincronizar a nuvem.',
+    '🐉 Troca automática do Mega-Boss & Boss Semanal na viragem de dia/mês: atualiza nome, badge, vídeo/imagem e partículas sem ficar preso no mês anterior.',
+    '🎬 Forçar atualização agora limpa também a cache de vídeos/imagens para carregar logo novos vídeos do Mega-Boss.'
   ]
 };
 
@@ -58,7 +59,7 @@ const fase = lv => RK2.indexOf(stg(lv)) + 1;
 let IM = {};
 try { IM = JSON.parse(localStorage.getItem(P.imgKey) || '{}'); } catch (e) {}
 
-let D = { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 } };
+let D = { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 } };
 try { D = Object.assign(D, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 if (!Array.isArray(D.races)) D.races = [];
 if (!Array.isArray(D.racesDel)) D.racesDel = [];
@@ -69,6 +70,7 @@ if (!D.mbTitles || typeof D.mbTitles !== 'object') D.mbTitles = {};
 if (!D.duelClaims || typeof D.duelClaims !== 'object') D.duelClaims = {};
 if (!D.duelRec || typeof D.duelRec !== 'object') D.duelRec = { w: 0, l: 0, t: 0 };
 if (!D.exTypes || typeof D.exTypes !== 'object') D.exTypes = {};
+if (!D.exNotes || typeof D.exNotes !== 'object') D.exNotes = {};
 D.ss.forEach(s => { if (LG[s.day]) s.day = LG[s.day]; });
 if (!D.p || !D.p.kg) D.p = Object.assign({}, P.defaultProfile);
 delete D.p.refKg; delete D.p.peakLc;
@@ -104,7 +106,7 @@ let nxType = 'weight';
 let day = getDays()[0], face = 'video', pe = 0, rng = 0, draft = {}, dvByDay = {}, cardioPick = {}, rs = 0;
 let ch = null, pm0 = 1, CK = 1, tmpEx = {}, cPick = 0;
 let runOff = 0, runMode = 'm';
-let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h';
+let hf = '', histLim = 35, hdi = -1, editIdx = -1, exChart = '__MAIN__', raceEditId = '', _prevV = 'h', _lastActiveDay = '';
 const ECO_KEY = P.storageKey + '_eco';
 let ECO = localStorage.getItem(ECO_KEY) === '1';
 function setEcoMode(on) {
@@ -1703,6 +1705,31 @@ function getMuscleStats() {
   return _muscStatsCache;
 }
 
+function captureMuscleLevels() {
+  const ms = getMuscleStats();
+  const out = {};
+  Object.values(ms.byId || {}).forEach(m => {
+    out[m.id] = { lv: m.lv, rank: m.rank.label };
+  });
+  return out;
+}
+
+function diffMuscleLevels(beforeMap) {
+  if (!beforeMap) return [];
+  const ms = getMuscleStats();
+  const ups = [];
+  Object.values(ms.byId || {}).forEach(m => {
+    const prev = beforeMap[m.id];
+    if (prev && m.lv > prev.lv) {
+      ups.push({
+        id: m.id, name: m.name, oldLv: prev.lv, newLv: m.lv,
+        rank: m.rank, rankUp: m.rank.label !== prev.rank
+      });
+    }
+  });
+  return ups.sort((a, b) => (b.rankUp ? 1 : 0) - (a.rankUp ? 1 : 0) || (b.newLv - a.newLv));
+}
+
 function setScanTab(tab) {
   scanTab = tab === 'level' ? 'level' : 'fatigue';
   renderScanner();
@@ -2597,10 +2624,40 @@ function vProfilePhotoCfg() {
   </div>`;
 }
 
+function getDirectDuelScore(rivalSlug) {
+  const myS = getMySlug();
+  if (!rivalSlug || !myS || rivalSlug === myS) return { w: 0, l: 0, t: 0, tot: 0 };
+  let w = 0, l = 0, t = 0;
+  Object.entries((D && D.duelClaims) || {}).forEach(([key, out]) => {
+    const parts = String(key || '').split('|');
+    if (parts.length < 2) return;
+    const slugs = parts[1].split('__');
+    if (slugs.length === 2 && slugs.includes(myS) && slugs.includes(rivalSlug)) {
+      if (out === 'w') w++;
+      else if (out === 'l') l++;
+      else if (out === 't') t++;
+    }
+  });
+  return { w, l, t, tot: w + l + t };
+}
+
 function buildHeroSnapshot(sObj) {
   const s = sObj || S();
   const cards = getHeroShowcaseCards(s);
   const dr = (D && D.duelRec) || { w: 0, l: 0, t: 0 };
+  let muscSnap = null;
+  try {
+    const ms = getMuscleStats();
+    if (ms && ms.strongest && ms.strongest.xp > 0) {
+      muscSnap = {
+        bal: ms.balancePct,
+        avg: ms.avgLv,
+        top: ms.ranked.filter(m => m && m.xp > 0).slice(0, 3).map(m => ({
+          n: m.name, lv: m.lv, ico: m.rank.ico, r: m.rank.label, col: m.rank.col
+        }))
+      };
+    }
+  } catch (e) {}
   return {
     fase: fase(s.lv),
     auraSkin: (D.p && D.p.auraSkin) || '',
@@ -2612,7 +2669,8 @@ function buildHeroSnapshot(sObj) {
     racesCnt: (s.racesMeta && s.racesMeta.count) || 0,
     duelRec: { w: +dr.w || 0, l: +dr.l || 0, t: +dr.t || 0 },
     heroLifts: cards.map(c => ({ n: c.name, rm: Math.round((+c.rm || 0) * 10) / 10 })),
-    runSnap: getRunStatsSnapshot()
+    runSnap: getRunStatsSnapshot(),
+    muscSnap
   };
 }
 
@@ -2730,6 +2788,14 @@ function renderVisitH2HHTML(pData, avInfo, s) {
       ? `🏆 Dominas todas as categorias comparadas contra ${esc(peerName)}!`
       : `⚡ Continua a treinar para abrir vantagem no frente a frente!`;
 
+  const vsDuel = pData.slug ? getDirectDuelScore(pData.slug) : { w: 0, l: 0, t: 0, tot: 0 };
+  const vsHtml = vsDuel.tot > 0
+    ? `<div class="subbox row-between t-xs num" style="border-color:rgba(255,209,102,0.38)">
+        <span class="t-dim">⚔️ Confronto Direto (Duelos 1v1)</span>
+        <b class="t-gold">Tu ${vsDuel.w} – ${vsDuel.l} ${esc(peerName)}${vsDuel.t ? ` (${vsDuel.t}E)` : ''}</b>
+      </div>`
+    : '';
+
   return `<div class="col">
     <div class="h2h-score-card">
       <div class="row-between">
@@ -2739,6 +2805,7 @@ function renderVisitH2HHTML(pData, avInfo, s) {
       </div>
       <div class="t-xxs tc t-gold fw-b mt1">${leadTxt}${ties ? ` · ${ties} ${ties === 1 ? 'empate' : 'empates'}` : ''}</div>
     </div>
+    ${vsHtml}
 
     <div class="col-sm">
       ${rows.map(r => {
@@ -2819,6 +2886,8 @@ function openVisitHeroModal(source, key) {
     pData = Object.assign({}, lgMatch || {}, peer || {});
     if (lgMatch && lgMatch.heroLifts && (!pData.heroLifts || !pData.heroLifts.length)) pData.heroLifts = lgMatch.heroLifts;
     if (lgMatch && lgMatch.runSnap && !pData.runSnap) pData.runSnap = lgMatch.runSnap;
+    if (lgMatch && lgMatch.muscSnap && !pData.muscSnap) pData.muscSnap = lgMatch.muscSnap;
+    if (lgMatch && lgMatch.slug && !pData.slug) pData.slug = lgMatch.slug;
     if (!pData.name) pData.name = key || getPeerFallbackName();
   } else {
     const raw = (LEAGUE.players && LEAGUE.players[key]) || null;
@@ -2828,6 +2897,7 @@ function openVisitHeroModal(source, key) {
       pData = Object.assign({}, DUO.peer, pData);
       if (!pData.heroLifts && DUO.peer.heroLifts) pData.heroLifts = DUO.peer.heroLifts;
       if (!pData.runSnap && DUO.peer.runSnap) pData.runSnap = DUO.peer.runSnap;
+      if (!pData.muscSnap && DUO.peer.muscSnap) pData.muscSnap = DUO.peer.muscSnap;
     }
   }
 
@@ -2949,6 +3019,24 @@ function openVisitHeroModal(source, key) {
     </div>
 
     ${(() => {
+      const ms = pData.muscSnap;
+      if (!ms || !Array.isArray(ms.top) || !ms.top.length) return '';
+      return `<div class="col-sm">
+        <div class="row-between">
+          <span class="t-xxs upper t-dim fw-b">🧬 Top 3 Músculos</span>
+          <span class="t-xxs num">⚖️ Equilíbrio <b class="${(+ms.bal || 0) >= 65 ? 't-acc' : 't-gold'}">${+ms.bal || 0}%</b> · Média Nv ${fm(+ms.avg || 1)}</span>
+        </div>
+        <div class="g3 tc">
+          ${ms.top.slice(0, 3).map(m => `<div class="subbox" style="padding:7px 4px;border-color:${esc(m.col || '#cbd5e1')}44">
+            <div class="t-xxs trunc fw-b">${esc(m.n)}</div>
+            <div class="t-sm fw-b hud-font num mt1" style="color:${esc(m.col || accHex)}">${m.ico || '🥉'} Nv ${+m.lv || 1}</div>
+            <div class="t-xxs t-mut">${esc(m.r || '')}</div>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    })()}
+
+    ${(() => {
       const rs = pData.runSnap;
       const nowD = new Date();
       const curYr = String(nowD.getFullYear());
@@ -3005,8 +3093,15 @@ function openVisitHeroModal(source, key) {
     ${(() => {
       const dr = pData.duelRec || {};
       const totD = (+dr.w || 0) + (+dr.l || 0) + (+dr.t || 0);
-      if (!totD) return '';
-      return `<div class="subbox row-between t-xs num"><span class="t-dim">⚔️ Registo Duelos 1v1:</span><b class="t-gold">${+dr.w || 0}V – ${+dr.l || 0}D${+dr.t ? ` – ${+dr.t}E` : ''}</b></div>`;
+      const vs = (!isMe && pData.slug) ? getDirectDuelScore(pData.slug) : { tot: 0 };
+      let out = '';
+      if (vs.tot > 0) {
+        out += `<div class="subbox row-between t-xs num" style="border-color:rgba(255,209,102,0.36)"><span class="t-dim">⚔️ Contra ti (1v1):</span><b class="t-gold">Tu ${vs.w} – ${vs.l} ${esc(pData.name)}${vs.t ? ` (${vs.t}E)` : ''}</b></div>`;
+      }
+      if (totD) {
+        out += `<div class="subbox row-between t-xs num"><span class="t-dim">⚔️ Registo Global 1v1:</span><b class="t-gold">${+dr.w || 0}V – ${+dr.l || 0}D${+dr.t ? ` – ${+dr.t}E` : ''}</b></div>`;
+      }
+      return out;
     })()}
     </div>
 
@@ -3444,6 +3539,75 @@ function getOtherDraftDays(curDay) {
 
 
 let _clsState = { cat: 'mind', id: 'pilates', min: 45, intKey: 'moderada', d: '' };
+let _noteEditKey = '';
+
+function getExNote(name) {
+  const z = nz(name);
+  const val = (D && D.exNotes && D.exNotes[z]) || '';
+  return String(val).trim();
+}
+
+function toggleExNoteEdit(name) {
+  const z = nz(name);
+  _noteEditKey = (_noteEditKey === z) ? '' : z;
+  R();
+  if (_noteEditKey) {
+    setTimeout(() => { const inp = $('#exNoteInp'); if (inp) inp.focus(); }, 30);
+  }
+}
+
+function saveExNote(name, clear) {
+  const z = nz(name);
+  if (!z) return;
+  const val = clear ? '' : (($('#exNoteInp')?.value || '').trim().slice(0, 140));
+  D.exNotes = D.exNotes || {};
+  D.exNotes[z] = val;
+  _noteEditKey = '';
+  save();
+  R();
+  toast(val ? '📝 Nota guardada para as próximas sessões' : 'Nota removida');
+}
+
+function getExercisePlateau(name) {
+  if (car(name)) return null;
+  const z = nz(name);
+  if (!z) return null;
+  const isBW = cd(name) === BW;
+  const dlW = dlWin();
+  const inDl = d => { const dn0 = dnum(d); return dlW.some(([a, b]) => dn0 >= a && dn0 <= b); };
+  const hist = [];
+  for (let i = 0; i < D.ss.length; i++) {
+    const sess = D.ss[i];
+    if (!sess || !sess.d || inDl(sess.d)) continue;
+    let best = 0;
+    (sess.ex || []).forEach(e => {
+      if (nz(e.n) !== z || !(e.s || []).length) return;
+      e.s.forEach(([w, r]) => {
+        const wv = +w || 0, rv = +r || 0;
+        if (isBW) {
+          if (rv > 0) best = Math.max(best, rv + wv * 0.5);
+        } else if (wv > 0 && rv >= 1 && rv <= 15) {
+          best = Math.max(best, rm(wv, rv));
+        }
+      });
+    });
+    if (best > 0) hist.push(best);
+  }
+  if (hist.length < 3) return null;
+  const lastVal = hist[hist.length - 1];
+  let flatCount = 1;
+  for (let i = hist.length - 2; i >= 0; i--) {
+    if (lastVal <= hist[i] * 1.005) {
+      flatCount++;
+    } else {
+      break;
+    }
+  }
+  if (flatCount < 3) return null;
+  const prev1 = hist[hist.length - 2], prev2 = hist[hist.length - 3];
+  if (lastVal > prev1 * 1.005 || prev1 > prev2 * 1.015) return null;
+  return { count: flatCount, isBW };
+}
 
 function calcClassPreviewXP() {
   const cls = CLASS_BY_ID[_clsState.id] || GROUP_CLASSES[0];
@@ -3507,25 +3671,47 @@ function renderClassModalBody() {
         <div class="t-xxs upper t-dim">${sel.ico} ${esc(sel.name)}</div>
         <div id="clsXpPrev" class="t-lg fw-b t-acc hud-font num">+${fx(calcClassPreviewXP())} XP</div>
       </div>
-      <button class="b btn-sm" onclick="saveGroupClass()">💾 Guardar Aula</button>
+      <button class="b btn-sm" onclick="saveGroupClass()">${editIdx >= 0 && D.ss[editIdx] ? '💾 Atualizar Aula' : '💾 Guardar Aula'}</button>
     </div>`;
 }
 
-function openClassModal() {
-  _clsState.d = td();
+function closeClassModal() {
+  const modal = $('#clsModal'); if (modal) modal.remove();
+  if (editIdx >= 0) editIdx = -1;
+}
+
+function openClassModal(editSessionIdx) {
+  const isEdit = (typeof editSessionIdx === 'number' && editSessionIdx >= 0 && D.ss[editSessionIdx]);
+  if (isEdit) {
+    editIdx = editSessionIdx;
+    const sess = D.ss[editSessionIdx];
+    const ex0 = (sess.ex || [])[0];
+    const cls = ex0 && CLASS_BY_NORM[nz(ex0.n)];
+    const [multVal, minsVal] = (ex0 && ex0.s && ex0.s[0]) || [1, 45];
+    _clsState = {
+      cat: cls ? cls.cat : 'mind',
+      id: cls ? cls.id : 'pilates',
+      min: Math.max(5, Math.round(+minsVal || 45)),
+      intKey: (+multVal <= 0.85) ? 'leve' : (+multVal >= 1.15) ? 'intensa' : 'moderada',
+      d: sess.d || td()
+    };
+  } else {
+    editIdx = -1;
+    _clsState.d = td();
+  }
   const old = $('#clsModal'); if (old) old.remove();
   const o = document.createElement('div');
   o.id = 'clsModal';
   o.className = 'modal-bg';
   o.setAttribute('role', 'dialog');
-  o.onclick = e => { if (e.target === o) o.remove(); };
+  o.onclick = e => { if (e.target === o) closeClassModal(); };
   o.innerHTML = `<div class="c c-hi modal-box tl col" style="max-width:430px;max-height:90vh;overflow-y:auto">
     <div class="row-between">
       <div>
-        <div class="t-xxs upper t-acc fw-b">🧘 Registo Rápido</div>
+        <div class="t-xxs upper ${isEdit ? 't-gold' : 't-acc'} fw-b">${isEdit ? '✏️ Editar Aula Guardada' : '🧘 Registo Rápido'}</div>
         <div class="t-lg fw-b hud-font">Aulas de Grupo &amp; Desportos</div>
       </div>
-      <button class="g btn-xs btn-sq" onclick="document.getElementById('clsModal').remove()">✕</button>
+      <button class="g btn-xs btn-sq" onclick="closeClassModal()">✕</button>
     </div>
     <div id="clsModalBody" class="col"></div>
   </div>`;
@@ -3540,8 +3726,10 @@ function saveGroupClass() {
   const dVal = _clsState.d || td();
   if (!cls) return toast('Escolhe uma aula.');
   if (!(mins >= 5 && mins <= 360)) return toast('Indica uma duração entre 5 e 360 minutos.');
+  const isEdit = editIdx >= 0 && D.ss[editIdx];
+  const oldS = isEdit ? D.ss[editIdx] : null;
   const modal = $('#clsModal'); if (modal) modal.remove();
-  commitWorkoutSession(`${cls.ico} ${cls.name}`, dVal, [{ n: cls.name, s: [[intObj.mult, mins]] }], false, null, false);
+  commitWorkoutSession(`${cls.ico} ${cls.name}`, dVal, [{ n: cls.name, s: [[intObj.mult, mins]] }], !!isEdit, oldS, false);
 }
 
 function vLog() {
@@ -3592,6 +3780,10 @@ function vLog() {
     const h2 = isTm ? 'Tempo (mm:ss)' : cx ? c[1] : 'Repetições';
     const hasSlotTyped = isSlot && st.some(([w, r]) => String(w || '').trim() !== '' || String(r || '').trim() !== '');
 
+    const exNote = getExNote(effN);
+    const isEditingNote = _noteEditKey === nz(effN);
+    const plateau = (!dlAct() && !cx) ? getExercisePlateau(effN) : null;
+
     h += `<div class="c${isSlot && !pickedName && hasSlotTyped ? ' c-warn' : ''}"${isSlot ? ' id="cardioSlotCard"' : ''}>
       <div class="row-between row-wrap">
         <div class="row" style="gap:5px;min-width:0">
@@ -3600,9 +3792,15 @@ function vLog() {
         </div>
         <div class="row">
           <span class="t-xxs t-mut">${isSlot && !pickedName ? 'Escolhe o tipo abaixo' : (l || 'Sem registo anterior')}</span>
+          <button type="button" class="ex-note-ico-btn ${exNote || isEditingNote ? 'on' : ''}" onclick="toggleExNoteEdit('${jsEsc(effN)}')" title="${exNote ? 'Editar nota' : 'Adicionar nota rápida'}">📝</button>
           ${canRemove ? `<button class="g btn-xs btn-sq btn-danger" onclick="${isCustom ? `delx(${i - baseLen})` : `delPlanEx('${jsEsc(day)}',${i})`}" title="Remover">✕</button>` : ''}
         </div>
       </div>
+      ${isEditingNote ? `<div class="row mt2" style="gap:5px">
+        <input id="exNoteInp" class="i i-sm f1" maxlength="140" placeholder="Ex: Banco 30º · pega neutra · pino 4..." value="${esc(exNote)}" onkeydown="if(event.key==='Enter')saveExNote('${jsEsc(effN)}',false)">
+        <button type="button" class="b btn-xs shrink0" onclick="saveExNote('${jsEsc(effN)}',false)">Guardar</button>
+        ${exNote ? `<button type="button" class="g btn-xs btn-sq btn-danger shrink0" onclick="saveExNote('${jsEsc(effN)}',true)" title="Limpar nota">✕</button>` : ''}
+      </div>` : (exNote ? `<button type="button" class="ex-note-pill mt1" onclick="toggleExNoteEdit('${jsEsc(effN)}')">📝 ${esc(exNote)}</button>` : '')}
       ${isSlot ? `<div class="col-sm mt2">
         <div class="t-xxs upper ${pickedName ? 't-dim' : 't-gold fw-b'}">${pickedName ? `Modalidade: ${esc(pickedName)}` : '⚠️ Escolhe o tipo de cardio:'}</div>
         <div class="ex-type-row">
@@ -3610,6 +3808,7 @@ function vLog() {
         </div>
       </div>` : ''}
       ${prTargetTxt(effN)}
+      ${plateau ? `<div class="ex-plateau-pill">⚠️ Estagnado há ${plateau.count} sessões — tenta +1 rep, micro-carga ou variar o estímulo</div>` : ''}
       <div class="set-head"><span>#</span><span>${esc(h1)}</span><span>${esc(h2)}</span></div>
       ${st.map(([w, r], j) => `<div id="sr_${i}_${j}" class="set-row">
         <span class="t-xs t-mut num">${j + 1}</span>
@@ -4222,6 +4421,49 @@ function vicSendOvertakeTaunt(btn) {
   duoSendTaunt('eyes');
 }
 
+function vicSendDuelOvertake(rivalSlug, rivalName, btn) {
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '✅ "Passei-te!" enviado!';
+  }
+  const me = DUO.me || P.defaultName;
+  sendUserPush(rivalSlug, '⚔️ Ultrapassagem no Duelo 1v1!', `👀 ${me} acabou de te passar à frente no Duelo 1v1 desta semana! Vai treinar! 🔥`);
+  toast(`👀 Aviso de ultrapassagem enviado a ${rivalName}!`);
+}
+
+function getMegaBossVicSnapshot(sObj) {
+  if (!LEAGUE.enabled || !DUO.url) return null;
+  try {
+    const st = computeMegaBossState(sObj || S());
+    if (!st || st.isPreSeason) return null;
+    return {
+      ym: st.ym, boss: st.boss, tier: st.tier,
+      maxHP: st.maxHP, hp: st.hp, totalDmg: st.totalDmg,
+      myDmg: st.myDmg, dead: st.dead, phase: getMegaBossPhase(st)
+    };
+  } catch (e) { return null; }
+}
+
+function getActiveDuelSnapshot(sObj) {
+  if (!LEAGUE.enabled || !DUO.url) return null;
+  const dow = new Date().getDay();
+  if (dow === 6 || dow === 0) return null;
+  const myS = getMySlug();
+  const curWk = wkn(dnum(td()));
+  const d = Object.values(LEAGUE.duels || {}).find(x => x && +x.wk === curWk && x.status === 'active' && (x.fromSlug === myS || x.toSlug === myS));
+  if (!d) return null;
+  const rivalSlug = d.fromSlug === myS ? d.toSlug : d.fromSlug;
+  const rivalName = d.fromSlug === myS ? d.toName : d.fromName;
+  const myLg = getMyLeagueStats(sObj || S());
+  const myRel = myLg.duel.rel;
+  const p = (LEAGUE.players && LEAGUE.players[rivalSlug]) || {};
+  const onWk = +p.wk === curWk;
+  const rvRel = onWk ? (p.wkDuelRel != null ? (+p.wkDuelRel || 0) : (+p.wkRel || 0)) : 0;
+  const tot = myRel + rvRel;
+  const pct = tot > 0 ? Math.min(92, Math.max(8, Math.round((myRel / tot) * 100))) : 50;
+  return { id: d.id, wk: curWk, rivalSlug, rivalName: rivalName || rivalSlug, myRel, rvRel, pct };
+}
+
 function playVictoryFanfare(big) {
   try {
     unlockAudio();
@@ -4267,6 +4509,8 @@ function closeVicModal(goArena) {
   if (el) el.remove();
   if (goArena) {
     _pendingAwaken = null;
+    if (goArena === 'league') { arenaTab = 'league'; lgSub = 'raid'; }
+    else if (goArena === 'couple') { arenaTab = 'couple'; }
     V = 'a'; R(); scrollTo(0, 0);
     return;
   }
@@ -4508,7 +4752,7 @@ function showVictoryModal(info) {
   const {
     kind, title, sub, stat1Lbl, stat1Val, stat1Cmp, xpGain, xpNote,
     s0, s1, bossBefore, bossAfter, bossDmg, critDmg, comboDmg, duoRaceTriggered,
-    tugBefore, tugAfter,
+    tugBefore, tugAfter, mbBefore, mbAfter, duelBefore, duelAfter, muscUps,
     prs, nwAch, nwMch
   } = info;
   const oldCur = CXP(s0.lv), oldNx = s0.lv >= XM ? oldCur : CXP(s0.lv + 1);
@@ -4610,9 +4854,70 @@ function showVictoryModal(info) {
     </div>`;
   }
 
+  let mbHtml = '', mbHitDmg = 0, mbKilledNow = false;
+  if (mbBefore && mbAfter) {
+    mbHitDmg = Math.max(0, Math.round(mbAfter.myDmg - mbBefore.myDmg));
+    if (mbHitDmg > 0) {
+      const mbPctBefore = Math.min(100, Math.max(0, (mbBefore.hp / Math.max(1, mbBefore.maxHP)) * 100));
+      mbKilledNow = mbBefore.hp > 0 && mbAfter.hp === 0;
+      const mbShort = mbAfter.boss.name.split(',')[0];
+      mbHtml = `<div class="vic-boss-box vic-mb-box" style="border-color:${mbAfter.boss.col}66">
+        <div class="row">
+          <img class="vic-boss-thumb" src="${sharedMedia('megaboss_' + mbAfter.boss.num + '.jpg')}" onerror="this.onerror=null;this.src='${sharedMedia('megaboss_' + mbAfter.boss.num + '.webp')}'" alt="">
+          <div class="f1" style="min-width:0">
+            <div class="row-between">
+              <b class="t-xs trunc">${mbAfter.boss.ico} ${esc(mbShort)}</b>
+              <span id="vicMbDmgNum" class="vic-dmg-badge num" style="background:${mbAfter.boss.col}24;color:${mbAfter.boss.col};border-color:${mbAfter.boss.col}66">−0 HP</span>
+            </div>
+            <div class="t-xxs t-dim">Mega-Boss · Tier ${mbAfter.tier} · ${esc(mbAfter.boss.mes)}</div>
+            <div class="ar-hp-track mt1" style="height:14px">
+              <div id="vicMbFill" class="ar-hp-fill" style="width:${mbPctBefore.toFixed(1)}%;background:linear-gradient(90deg,${mbAfter.boss.col}cc,${mbAfter.boss.col})"></div>
+              <div class="ar-hp-txt" style="font-size:10px">${fx(mbAfter.hp)} / ${fx(mbAfter.maxHP)} HP</div>
+            </div>
+          </div>
+        </div>
+        ${mbKilledNow ? `<div class="vic-combo-banner" style="border-color:${mbAfter.boss.col};color:${mbAfter.boss.col};background:${mbAfter.boss.col}22">🏆 MEGA-BOSS DERROTADO! Vai à Liga abrir o Baú (+${MEGA_REWARD_XP} XP)!</div>` : ''}
+      </div>`;
+    }
+  }
+
+  let duelHtml = '', duelOvertook = false, duelStartPct = 50, duelEndPct = 50;
+  if (duelBefore && duelAfter && duelAfter.myRel > duelBefore.myRel) {
+    const dRel = Math.round((duelAfter.myRel - duelBefore.myRel) * 10) / 10;
+    const dPct = duelAfter.pct - duelBefore.pct;
+    duelStartPct = duelBefore.pct;
+    duelEndPct = duelAfter.pct;
+    const meName = DUO.me || P.defaultName;
+    const rvName = duelAfter.rivalName;
+    duelOvertook = duelAfter.rvRel > 0 && duelBefore.myRel <= duelBefore.rvRel && duelAfter.myRel > duelAfter.rvRel;
+    const dCallout = duelOvertook
+      ? `🔥 Passaste à frente de ${esc(rvName)} no Duelo 1v1!`
+      : duelAfter.myRel > duelAfter.rvRel
+        ? `👑 Segues na frente no Duelo 1v1 (${duelAfter.pct}% vs ${100 - duelAfter.pct}%)!`
+        : `⚔️ Encurtaste a diferença (+${fm(dRel)}× esforço Seg–Sex)!`;
+    const dBadge = dPct > 0 ? `${duelBefore.pct}% → ${duelAfter.pct}% (+${dPct}%)` : `+${fm(dRel)}×`;
+    duelHtml = `<div class="vic-tug-box ${duelOvertook ? 'vic-tug-overtake' : ''}">
+      <div class="row-between">
+        <b class="t-xs">⚔️ Duelo 1v1 · ${esc(rvName)}</b>
+        <span class="vic-tug-badge num">${esc(dBadge)}</span>
+      </div>
+      <div class="vic-tug-track" style="--vt-me:var(--accent);--vt-me2:var(--accent-2);--vt-rv:#38bdf8;--vt-rv2:#0284c7">
+        <div id="vicDuelFill" class="vic-tug-fill" style="width:${duelStartPct}%"></div>
+        <div id="vicDuelLine" class="vic-tug-line" style="left:${duelStartPct}%"></div>
+        <div class="vic-tug-labels num">
+          <span>${esc(meName)} ${duelAfter.pct}%</span>
+          <span>${100 - duelAfter.pct}% ${esc(rvName)}</span>
+        </div>
+      </div>
+      <div class="t-xxs fw-b tc mt1 ${duelOvertook ? 't-gold' : 't-soft'}">${dCallout}</div>
+      ${duelOvertook ? `<button class="vic-taunt-btn mt2" onclick="vicSendDuelOvertake('${jsEsc(duelAfter.rivalSlug)}','${jsEsc(rvName)}',this)">👀 Mandar "Passei-te!" a ${esc(rvName)}</button>` : ''}
+    </div>`;
+  }
+
   const extrasHtml = [
     lvUp ? `<div class="subbox mt2 t-xs fw-b t-acc tc">⬆️ SUBISTE PARA O NÍVEL ${s1.lv}!${rankUp ? ` · 🎉 Novo Rank: ${esc(s1.t)}!` : ''}</div>` : '',
     (prs && prs.length) ? `<div class="subbox mt2 t-xs t-gold">🏅 <b>Recorde Pessoal!</b> ${prs.map(esc).join(' · ')}</div>` : '',
+    (muscUps && muscUps.length) ? `<div class="subbox mt2 col-sm"><b class="t-xs t-acc">🧬 Evolução Muscular</b>${muscUps.slice(0, 4).map(m => `<div class="row-between t-xs"><span><b>${esc(m.name)}</b>${m.rankUp ? ' <span class="t-gold fw-b">· Novo Rank!</span>' : ''}</span><span class="musc-rank-badge" style="color:${m.rank.col};border-color:${m.rank.col}55">${m.rank.ico} ${m.rank.label} · Nv ${m.oldLv}→${m.newLv}</span></div>`).join('')}</div>` : '',
     (nwAch && nwAch.length) ? `<div class="subbox mt2 col-sm"><b class="t-xs t-acc">🏆 Conquistas Desbloqueadas</b>${nwAch.map(b => {
       const rar = ACH_RARITY[b.rarity] || ACH_RARITY.bronze;
       return `<div class="row-between t-xs"><span>${b.i} <b>${esc(b.n)}</b></span><span style="color:${rar.col}" class="fw-b">${rar.ico} +${b.xp} XP</span></div>`;
@@ -4658,12 +4963,14 @@ function showVictoryModal(info) {
 
     ${bossHtml}
     ${tugHtml}
+    ${mbHtml}
+    ${duelHtml}
     ${extrasHtml}
 
     <div class="row mt3">
       <button class="g btn-sm" onclick="shareLastVictoryCard()" title="Partilhar imagem">📸</button>
-      ${bossAfter && bossAfter.hp === 0 ? `<button class="b btn-sm f1" onclick="closeVicModal(true)">🎁 Ir para a Arena</button>` : ''}
-      <button class="${bossAfter && bossAfter.hp === 0 ? 'g' : 'b'} btn-sm f1" onclick="closeVicModal(false)">${rankUp ? '⚡ Ver Despertar de Fase!' : 'Continuar'}</button>
+      ${(bossAfter && bossAfter.hp === 0) ? `<button class="b btn-sm f1" onclick="closeVicModal('couple')">🎁 Ir para a Arena</button>` : mbKilledNow ? `<button class="b btn-sm f1" onclick="closeVicModal('league')">🎁 Abrir Baú da Liga</button>` : ''}
+      <button class="${(bossAfter && bossAfter.hp === 0) || mbKilledNow ? 'g' : 'b'} btn-sm f1" onclick="closeVicModal(false)">${rankUp ? '⚡ Ver Despertar de Fase!' : 'Continuar'}</button>
     </div>
   </div>`;
 
@@ -4680,7 +4987,7 @@ function showVictoryModal(info) {
     stats: [
       { lbl: stat1Lbl, val: stat1Val, sub: stat1Cmp ? stat1Cmp.txt : '' },
       { lbl: 'XP Ganho', val: `+${fx(xpGain)}`, sub: xpNote || `Nível ${s1.lv}`, gold: true },
-      { lbl: 'Dano no Boss', val: bossDmg > 0 ? `−${fx(bossDmg)} HP` : '—', sub: bossAfter ? bossAfter.name : 'Sem boss ativo' },
+      { lbl: bossDmg > 0 ? 'Dano no Boss' : 'Mega-Boss Liga', val: bossDmg > 0 ? `−${fx(bossDmg)} HP` : mbHitDmg > 0 ? `−${fx(mbHitDmg)} HP` : '—', sub: bossAfter ? bossAfter.name : mbAfter ? mbAfter.boss.name.split(',')[0] : 'Sem boss ativo' },
       { lbl: 'Streak', val: `🔥 ${s1.stk}d`, sub: `${s1.n} treinos totais`, gold: s1.stk >= STK_META }
     ],
     shareText: `⚔️ ${title} concluído (+${fx(xpGain)} XP) no GYM RPG!`
@@ -4690,21 +4997,29 @@ function showVictoryModal(info) {
   }
   const old = $('#vicModal'); if (old) old.remove();
   document.body.append(o);
-  const bigEvent = lvUp || (prs && prs.length) || (nwAch && nwAch.length) || critDmg > 0 || comboDmg > 0 || overtook || (bossBefore && bossAfter && bossBefore.hp > 0 && bossAfter.hp === 0);
+  const bigEvent = lvUp || (prs && prs.length) || (muscUps && muscUps.some(m => m.rankUp)) || (nwAch && nwAch.length) || critDmg > 0 || comboDmg > 0 || overtook || duelOvertook || mbKilledNow || (bossBefore && bossAfter && bossBefore.hp > 0 && bossAfter.hp === 0);
   playVictoryFanfare(bigEvent);
   if (typeof bgBurst === 'function') bgBurst(bigEvent ? 26 : 12, bigEvent ? '#ffd166' : P.accentHex);
 
   requestAnimationFrame(() => setTimeout(() => {
     animateCountUp($('#vicXpNum'), xpGain, '+', ' XP', 620);
     if (bossDmg > 0) animateCountUp($('#vicDmgNum'), bossDmg, '−', ' HP', 640);
+    if (mbHitDmg > 0) animateCountUp($('#vicMbDmgNum'), mbHitDmg, '−', ' HP', 660);
     const xf = $('#vicXpFill');
     if (xf) xf.style.width = newPc.toFixed(1) + '%';
     const bfEl = $('#vicBossFill');
     if (bfEl && bossAfter) bfEl.style.width = Math.min(100, Math.max(0, (bossAfter.hp / bossAfter.maxHP) * 100)).toFixed(1) + '%';
+    const mbfEl = $('#vicMbFill');
+    if (mbfEl && mbAfter) mbfEl.style.width = Math.min(100, Math.max(0, (mbAfter.hp / Math.max(1, mbAfter.maxHP)) * 100)).toFixed(1) + '%';
     const tfEl = $('#vicTugFill'), tlEl = $('#vicTugLine');
     if (tfEl && tlEl && tugAfter) {
       tfEl.style.width = tugEndPct + '%';
       tlEl.style.left = tugEndPct + '%';
+    }
+    const dfEl = $('#vicDuelFill'), dlEl = $('#vicDuelLine');
+    if (dfEl && dlEl && duelAfter) {
+      dfEl.style.width = duelEndPct + '%';
+      dlEl.style.left = duelEndPct + '%';
     }
   }, 140));
 }
@@ -4813,9 +5128,13 @@ function computePrevSessionCmp(saveDay, dVal, curVol, curEx, prevList) {
 function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
   const s0 = S();
   const isCurWeek = wkn(dnum(dVal)) === wkn(dnum(td()));
+  const isCurMonth = String(dVal || '').slice(0, 7) === td().slice(0, 7);
   const prevSameDaySnap = !isEdit ? D.ss.slice() : null;
   const bossBefore = (!isEdit && isCurWeek) ? getBossSnapshot(s0) : null;
   const tugBefore = (!isEdit && isCurWeek) ? getTugSnapshot(s0) : null;
+  const mbBefore = (!isEdit && isCurMonth) ? getMegaBossVicSnapshot(s0) : null;
+  const duelBefore = (!isEdit && isCurWeek) ? getActiveDuelSnapshot(s0) : null;
+  const muscBefore = !isEdit ? captureMuscleLevels() : null;
   const nowTs = Date.now();
   const ns = {
     _id: (isEdit && oldS && oldS._id) ? oldS._id : ('s_' + nowTs + '_' + Math.random().toString(36).slice(2, 6)),
@@ -4858,6 +5177,9 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
   g = s1.sx.get(ns);
   const bossAfter = (!isEdit && isCurWeek) ? getBossSnapshot(s1) : null;
   const tugAfter = (!isEdit && isCurWeek) ? getTugSnapshot(s1) : null;
+  const mbAfter = (!isEdit && isCurMonth) ? getMegaBossVicSnapshot(s1) : null;
+  const duelAfter = (!isEdit && isCurWeek) ? getActiveDuelSnapshot(s1) : null;
+  const muscUps = !isEdit ? diffMuscleLevels(muscBefore) : [];
 
   if (typeof bgPulse === 'function') bgPulse();
   if (typeof heroPulse === 'function') heroPulse();
@@ -4924,6 +5246,9 @@ function commitWorkoutSession(saveDay, dVal, ex, isEdit, oldS, silentModal) {
       comboDmg: isCurWeek ? Math.round(comboDmg * bm) : 0,
       duoRaceTriggered: false,
       tugBefore, tugAfter,
+      mbBefore, mbAfter,
+      duelBefore, duelAfter,
+      muscUps,
       prs: g.prLifts || [],
       nwAch: nw,
       nwMch: nw.mch || []
@@ -4963,7 +5288,7 @@ function fin(opts) {
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const fmt = (e, z) => { const c = cd(e.n); return c ? c[2](z[0], z[1]) : `${fm(z[0])} kg × ${z[1]}`; };
 const csvT = () => 'data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n');
-const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
+const jsonT = () => JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }, null, 1);
 
 function dlf(n, t, m) {
   try {
@@ -4977,6 +5302,9 @@ function dlf(n, t, m) {
 function hEdit(i) {
   const s = D.ss[i];
   if (!s) return;
+  if ((s.ex || []).length === 1 && CLASS_BY_NORM[nz(s.ex[0].n)]) {
+    return openClassModal(i);
+  }
   editIdx = i;
   day = dn(s.day);
   dvByDay[day] = s.d;
@@ -5214,8 +5542,12 @@ function openRaceFinishModal(id) {
   setTimeout(() => { const inp = $('#rcFinTime'); if (inp) inp.focus(); }, 60);
 }
 
-function finalizeCompletedRace(rObj, s0, bossBefore, wasAlreadyCompleted) {
+function finalizeCompletedRace(rObj, s0, bossBefore, wasAlreadyCompleted, preSnaps) {
   const isCurWeek = wkn(dnum(rObj.d)) === wkn(dnum(td()));
+  const isCurMonth = String(rObj.d || '').slice(0, 7) === td().slice(0, 7);
+  const mbBefore = (preSnaps && preSnaps.mbBefore) || null;
+  const duelBefore = (preSnaps && preSnaps.duelBefore) || null;
+  const muscBefore = (preSnaps && preSnaps.muscBefore) || null;
   invS();
   let s1 = S();
   let rInfo = s1.racesMeta.map.get(rObj);
@@ -5231,6 +5563,9 @@ function finalizeCompletedRace(rObj, s0, bossBefore, wasAlreadyCompleted) {
   s1 = S();
   rInfo = s1.racesMeta.map.get(rObj);
   const bossAfter = (!wasAlreadyCompleted && isCurWeek) ? getBossSnapshot(s1) : null;
+  const mbAfter = (!wasAlreadyCompleted && isCurMonth) ? getMegaBossVicSnapshot(s1) : null;
+  const duelAfter = (!wasAlreadyCompleted && isCurWeek) ? getActiveDuelSnapshot(s1) : null;
+  const muscUps = !wasAlreadyCompleted ? diffMuscleLevels(muscBefore) : [];
   const duoRaceTriggered = !!(isCurWeek && bossBefore && bossAfter && !bossBefore.bothRaced && bossAfter.bothRaced);
 
   if (typeof bgPulse === 'function') bgPulse();
@@ -5281,6 +5616,11 @@ function finalizeCompletedRace(rObj, s0, bossBefore, wasAlreadyCompleted) {
     bossDmg: totalBossHit,
     comboDmg,
     duoRaceTriggered,
+    mbBefore: isCurMonth ? mbBefore : null,
+    mbAfter: isCurMonth ? mbAfter : null,
+    duelBefore: isCurWeek ? duelBefore : null,
+    duelAfter: isCurWeek ? duelAfter : null,
+    muscUps,
     prs: (rInfo && rInfo.isNewPR) ? [`Recorde Oficial ${rInfo.cat.toUpperCase()}: ${fmtRaceTime(rObj.sec)}`] : [],
     nwAch: nw,
     nwMch: nw.mch || []
@@ -5295,11 +5635,12 @@ function raceFinishSubmit(id) {
   const together = !!($('#rcFinTog')?.checked);
   const s0 = S();
   const bossBefore = getBossSnapshot(s0);
+  const preSnaps = { mbBefore: getMegaBossVicSnapshot(s0), duelBefore: getActiveDuelSnapshot(s0), muscBefore: captureMuscleLevels() };
   r.sec = sec;
   r.together = together;
   r._ts = Date.now();
   const modal = $('#raceFinModal'); if (modal) modal.remove();
-  finalizeCompletedRace(r, s0, bossBefore, false);
+  finalizeCompletedRace(r, s0, bossBefore, false, preSnaps);
 }
 
 function raceFillDist(km) {
@@ -5360,6 +5701,7 @@ async function raceSave() {
   const wasCompleted = !!(oldR && +oldR.sec > 0);
   const s0 = S();
   const bossBefore = !wasCompleted ? getBossSnapshot(s0) : null;
+  const preSnaps = !wasCompleted ? { mbBefore: getMegaBossVicSnapshot(s0), duelBefore: getActiveDuelSnapshot(s0), muscBefore: captureMuscleLevels() } : null;
 
   const dateChanged = !!(oldR && oldR.d !== d);
   const rObj = {
@@ -5408,7 +5750,7 @@ async function raceSave() {
   }
 
   // Modo Concluído (com tempo oficial)
-  finalizeCompletedRace(rObj, s0, bossBefore, wasCompleted);
+  finalizeCompletedRace(rObj, s0, bossBefore, wasCompleted, preSnaps);
 }
 
 function vRaces() {
@@ -6198,16 +6540,25 @@ function openMonthlyWrapModal(ym) {
   document.body.append(o);
 }
 
+const SEEN_WRAP_KEY = P.storageKey + '_seen_wrap_ym';
+const SEEN_RV_KEY = P.storageKey + '_seen_rv_wk';
+
 function chkMonthlyWrap() {
   if (!D.ss.length) return;
   const curYM = td().slice(0, 7);
-  if (D.lastWrapYM === curYM) return;
+  if (lsg(SEEN_WRAP_KEY) === curYM || D.lastWrapYM === curYM) {
+    if (lsg(SEEN_WRAP_KEY) !== curYM) lss(SEEN_WRAP_KEY, curYM);
+    return;
+  }
   const prevYM = getPrevYM(curYM);
   const hadPrev = D.ss.some(x => x && x.d && x.d.slice(0, 7) === prevYM);
+  lss(SEEN_WRAP_KEY, curYM);
   D.lastWrapYM = curYM;
   saveLocal();
   if (hadPrev && new Date().getDate() <= 5) {
-    setTimeout(() => openMonthlyWrapModal(prevYM), 1100);
+    setTimeout(() => {
+      if (!$('#wrapModal')) openMonthlyWrapModal(prevYM);
+    }, 1100);
   }
 }
 
@@ -6215,8 +6566,12 @@ function rvChk() {
   if (!D.ss.length) return;
   if (new Date().getDay() !== 1) return; // Só avisa à Segunda-feira
   const wk = wkn(dnum(td()));
-  if (D.rv === wk) return;
+  if (lsg(SEEN_RV_KEY) === String(wk) || D.rv === wk) {
+    if (lsg(SEEN_RV_KEY) !== String(wk)) lss(SEEN_RV_KEY, String(wk));
+    return;
+  }
   const has = D.ss.some(x => wkn(dnum(x.d)) === wk - 1);
+  lss(SEEN_RV_KEY, String(wk));
   D.rv = wk; saveLocal();
   if (has) setTimeout(() => toast('📅 O resumo da semana passada está pronto em Progresso → Resumo.'), 1200);
 }
@@ -6702,6 +7057,7 @@ function saveLeagueCache() {
       seenTs: LEAGUE.seenTs,
       lastTs: LEAGUE.lastTs,
       _rev: _lgRev,
+      _myWkPos: LEAGUE._myWkPos || null,
       players: LEAGUE.players || {},
       hist: compactHist,
       removed: LEAGUE.removed || {},
@@ -7014,7 +7370,10 @@ function syncCoupleDeloadToPersonal(wk, silent) {
 
   if (isWeekDeload(curWk)) {
     if (dlAct()) return false;
-    D.dlw.push({ s: todayStr, e: sunStr, _coupleWk: curWk });
+    const vCur = getWeekVoid(curWk);
+    const cTok = (vCur && vCur.acceptedTs) ? String(vCur.acceptedTs) : String(curWk);
+    if (D.dlw.some(x => x && +x._coupleWk === curWk && (!x._coupleTok || x._coupleTok === cTok))) return false;
+    D.dlw.push({ s: todayStr, e: sunStr, _coupleWk: curWk, _coupleTok: cTok });
     save();
     if (!silent) toast('🛌 Descarga individual ativada até Domingo (−12% carga no Treino)!');
     return true;
@@ -8427,14 +8786,31 @@ function updateArenaDOM() {
   const liveBar = $('#arLivePresence');
   if (liveBar) liveBar.innerHTML = renderLivePresenceHTML();
 
+  const bossIdx = Math.abs(my.wk) % BOSSES.length;
+  const [rawBossName] = BOSSES[bossIdx];
   const stageEl = $('#arBossStage');
+  const bossChanged = !!(stageEl && (stageEl.dataset.wk !== String(my.wk) || stageEl.dataset.boss !== String(bossIdx + 1)));
   if (stageEl) {
+    stageEl.dataset.wk = String(my.wk);
+    stageEl.dataset.boss = String(bossIdx + 1);
     stageEl.classList.toggle('ar-boss-enrage', isEnraged);
     stageEl.classList.toggle('ar-boss-dead', bossDead);
     stageEl.classList.toggle('ar-boss-truce', bossTruce);
   }
+  const bossNameEl = $('#arBossName'), bossTierEl = $('#arBossTier');
+  if (bossNameEl) bossNameEl.textContent = rawBossName;
+  if (bossTierEl) bossTierEl.textContent = 'TIER ' + tier;
   _bossEnraged = isEnraged;
   _bossDead = bossDead || bossTruce;
+  if (bossChanged) {
+    const tStyle = getTierStyle(tier);
+    if (stageEl) {
+      stageEl.style.setProperty('--tier-col', tStyle.col);
+      stageEl.style.setProperty('--tier-glow', tStyle.glow);
+    }
+    loadBossMedia(bossIdx + 1, tier);
+    startBossCanvas(tier, isEnraged, _bossDead);
+  }
   const bossVid = $('#arBossVid');
   if (bossVid && bossVid.style.display !== 'none') {
     if (_bossDead) bossVid.pause();
@@ -9094,8 +9470,13 @@ function attachArenaVideo(vid, img, rawSrc, isBoss) {
       if (isBoss && _bossDead) vid.pause();
       else vid.play().catch(() => {});
     };
-    if (vid.getAttribute('src') !== src) { vid.src = src; }
-    if (vid.readyState >= 2) {
+    vid.onerror = () => {
+      if (!document.body.contains(vid)) return;
+      vid.style.display = 'none';
+      if (img && img.src) img.style.display = 'block';
+    };
+    if (vid.getAttribute('src') !== src) { vid.src = src; vid.load(); }
+    if (vid.readyState >= 2 && vid.getAttribute('src') === src) {
       img.style.display = 'none';
       vid.style.display = 'block';
     }
@@ -9426,7 +9807,7 @@ function vArena() {
 
   return `${vArenaTopTabs()}<div class="ar-wrap">
     <div id="arLivePresence">${renderLivePresenceHTML()}</div>
-    <div id="arBossStage" class="ar-boss-stage ${isEnraged ? 'ar-boss-enrage' : ''} ${bossDead ? 'ar-boss-dead' : ''} ${bossTruce ? 'ar-boss-truce' : ''}">
+    <div id="arBossStage" data-wk="${my.wk}" data-boss="${bossIdx + 1}" class="ar-boss-stage ${isEnraged ? 'ar-boss-enrage' : ''} ${bossDead ? 'ar-boss-dead' : ''} ${bossTruce ? 'ar-boss-truce' : ''}">
       <video id="arBossVid" class="ar-boss-media" autoplay loop muted playsinline style="display:none"></video>
       <img id="arBossImg" class="ar-boss-media" alt="${esc(rawBossName)}">
       <canvas id="arBossCanvas" class="ar-boss-canvas"></canvas>
@@ -9654,9 +10035,32 @@ function computeLeagueRangeStats(s, dStart, dEnd, ymFilter) {
 function getMyLeagueStats(s) {
   const T = dnum(td()), wk = wkn(T), w0 = wk * 7 - 3, curYM = td().slice(0, 7);
   const cur = computeLeagueRangeStats(s, w0, w0 + 6, null);
+  const duel = computeLeagueRangeStats(s, w0, w0 + 4, null);
   const prev = computeLeagueRangeStats(s, w0 - 7, w0 - 1, null);
   const mo = computeLeagueRangeStats(s, 0, 0, curYM);
-  return { wk, prevWk: wk - 1, ym: curYM, cur, prev, mo };
+  return { wk, prevWk: wk - 1, ym: curYM, cur, duel, prev, mo };
+}
+
+function getCurWkRankSnapshot(sObj, playersObj) {
+  const s = sObj || S(), my = getMyLeagueStats(s), myS = getMySlug();
+  const src = Object.assign({}, playersObj || LEAGUE.players || {});
+  src[myS] = Object.assign({}, src[myS] || {}, {
+    slug: myS, name: DUO.me || P.defaultName, gender: P.isMidina ? 'f' : 'm',
+    lv: s.lv, photo: (D.p && D.p.photo) || '', wk: my.wk, wkRel: my.cur.rel, wkXP: my.cur.xp
+  });
+  const list = [];
+  Object.entries(src).forEach(([sl, p]) => {
+    if (!p || !p.name || (LEAGUE.removed && LEAGUE.removed[sl])) return;
+    const rel = +p.wk === my.wk ? (+p.wkRel || 0) : 0;
+    const xp = +p.wk === my.wk ? (+p.wkXP || 0) : 0;
+    if (rel > 0 || sl === myS) {
+      list.push({ slug: sl, name: p.name, gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', rel, xp });
+    }
+  });
+  list.sort((a, b) => (b.rel - a.rel) || (b.xp - a.xp));
+  const idx = list.findIndex(x => x.slug === myS);
+  const pos = (idx >= 0 && list[idx].rel > 0) ? (idx + 1) : 0;
+  return { wk: my.wk, pos, above: pos > 1 ? list[pos - 2] : null, list };
 }
 
 async function leaguePush(ns, g, s1, customEv) {
@@ -9670,11 +10074,15 @@ async function leaguePush(ns, g, s1, customEv) {
   const cLabel = getCoupleLabel();
   const nowTs = Date.now();
 
+  const prevMe = (LEAGUE.players && LEAGUE.players[slug]) || null;
+  const prevMyWkRel = (prevMe && +prevMe.wk === st.wk) ? (+prevMe.wkRel || 0) : 0;
+
   const payload = Object.assign({
     slug, name: me, gender: P.isMidina ? 'f' : 'm',
     lv: s1.lv, rank: s1.t, title: D.p.title || '', xp: Math.round(s1.xp), stk: s1.stk,
     coupleRoom: cRoom, coupleLabel: cLabel,
     wk: st.wk, wkRel: st.cur.rel, wkXP: st.cur.xp, wkKm: st.cur.km, wkTrades: st.cur.trades,
+    wkDuelRel: st.duel.rel, wkDuelTrades: st.duel.trades,
     mo: st.ym, moRel: st.mo.rel, moXP: st.mo.xp, moDmg: st.mo.dmg, moKm: st.mo.km, moTrades: st.mo.trades,
     ts: nowTs
   }, buildHeroSnapshot(s1));
@@ -9706,6 +10114,22 @@ async function leaguePush(ns, g, s1, customEv) {
     }
     if (ns || (ev && (ev.type === 'workout' || ev.type === 'race'))) {
       checkMegaBossEnragePush(base, s1);
+      // Notifica amigos que acabaste de ultrapassar no Ranking Semanal
+      if (st.cur.rel > prevMyWkRel) {
+        Object.entries(LEAGUE.players || {}).forEach(([rSl, rp]) => {
+          if (!rSl || rSl === slug || !rp || !rp.name || (LEAGUE.removed && LEAGUE.removed[rSl])) return;
+          if (+rp.wk !== st.wk) return;
+          const rRel = +rp.wkRel || 0;
+          if (rRel > 0 && prevMyWkRel <= rRel && st.cur.rel > rRel) {
+            sendUserPush(rSl, '👀 Ultrapassagem na Liga!', `🔥 ${me} acabou de te ultrapassar no Ranking Semanal (${fm(st.cur.rel)}× esforço)!`);
+          }
+        });
+      }
+      LEAGUE.players = LEAGUE.players || {};
+      LEAGUE.players[slug] = payload;
+      const newRk = getCurWkRankSnapshot(s1, LEAGUE.players);
+      if (newRk.pos > 0) LEAGUE._myWkPos = { wk: st.wk, pos: newRk.pos };
+      saveLeagueCache();
     }
   } catch (e) {}
 }
@@ -9772,8 +10196,10 @@ async function leaguePoll(force) {
   _lgLastCheckTs = nowCheck;
   try {
     const base = `${fbUrl}/rooms/${LEAGUE_ROOM}`;
-    // Porteiro de 13 bytes: só puxa dados da Liga se houve atividade nova
-    if (!force && _lgLastFullTs > 0) {
+    // Porteiro de 13 bytes: só puxa dados da Liga se houve atividade nova (ou se entrou novo mês sem Mega-Boss congelado)
+    const curYmGate = td().slice(0, 7);
+    const needsMonthInit = curYmGate >= MEGA_START_YM && !(LEAGUE.megaboss && LEAGUE.megaboss.months && LEAGUE.megaboss.months[curYmGate]);
+    if (!force && !needsMonthInit && _lgLastFullTs > 0) {
       const remRev = +(await fbJson(`${base}/meta/rev.json`)) || 0;
       if (remRev && remRev === _lgRev) return;
       if (!remRev && (nowCheck - _lgLastFullTs) < 45000) return;
@@ -9803,6 +10229,9 @@ async function leaguePoll(force) {
     const prevRxSig = mkLgRxSig(LEAGUE.feed);
     const prevMbSig = JSON.stringify(LEAGUE.megaboss || {});
     const prevDuelsSig = JSON.stringify(LEAGUE.duels || {});
+    const curYM = td().slice(0, 7);
+    const mySlugPre = getMySlug();
+    const hadMyMbClaimPre = !!(LEAGUE.megaboss && LEAGUE.megaboss.claims && LEAGUE.megaboss.claims[`${curYM}_${mySlugPre}`]) || !!(D.mbTitles && D.mbTitles[curYM]);
 
     LEAGUE.players = playersRaw || {};
     LEAGUE.removed = (removedRaw && typeof removedRaw === 'object') ? removedRaw : {};
@@ -9831,6 +10260,9 @@ async function leaguePoll(force) {
         const diff = !rem ||
           +rem.wk !== st.wk ||
           Math.abs((+rem.wkRel || 0) - st.cur.rel) > 0.05 ||
+          rem.wkDuelRel == null ||
+          Math.abs((+rem.wkDuelRel || 0) - st.duel.rel) > 0.05 ||
+          (+rem.wkDuelTrades || 0) !== st.duel.trades ||
           (+rem.wkXP || 0) !== st.cur.xp ||
           String(rem.mo || '') !== String(st.ym) ||
           (+rem.moDmg || 0) !== st.mo.dmg ||
@@ -9841,7 +10273,8 @@ async function leaguePoll(force) {
           (+rem.totTr || 0) !== mySnap.totTr ||
           (+rem.achCnt || 0) !== mySnap.achCnt ||
           JSON.stringify(rem.heroLifts || []) !== JSON.stringify(mySnap.heroLifts) ||
-          JSON.stringify(rem.runSnap || null) !== JSON.stringify(mySnap.runSnap || null);
+          JSON.stringify(rem.runSnap || null) !== JSON.stringify(mySnap.runSnap || null) ||
+          JSON.stringify(rem.muscSnap || null) !== JSON.stringify(mySnap.muscSnap || null);
         if (diff && (!LEAGUE._lastAutoPush || (Date.now() - LEAGUE._lastAutoPush) > 15000)) {
           LEAGUE._lastAutoPush = Date.now();
           leaguePush(null, null, sNow);
@@ -9869,6 +10302,53 @@ async function leaguePoll(force) {
     // Inicializa/congela o Mega-Boss do mês atual (a partir de 2027-01) e trata fuga do mês anterior
     await syncMegaBossLifecycle(base);
 
+    // Reversão automática do Mega-Boss Mensal (caso edição/eliminação de treino devolva HP ao Boss)
+    try {
+      if (curYM >= MEGA_START_YM && !_claimingMB && !_rollingBackMB) {
+        const mbNow = LEAGUE.megaboss || emptyMegaBossState();
+        const remMbClaims = mbNow.claims || {};
+        const remMbTrophies = mbNow.trophies || {};
+        const myMbKey = `${curYM}_${myS}`;
+        const hasCurMbTr = !!remMbTrophies[curYM];
+        const hasCurMbCl = Object.keys(remMbClaims).some(k => k.startsWith(curYM + '_'));
+        if (hadMyMbClaimPre && !remMbClaims[myMbKey] && !hasCurMbTr) {
+          if (refundMyMegaBossClaim(curYM)) {
+            toast('↩ Recompensa do Mega-Boss deste mês revertida (o Boss ainda está vivo!).');
+          }
+        } else if ((hasCurMbTr || hasCurMbCl) && (D.ss.length > 0 || (D.races && D.races.length > 0))) {
+          const sChk = S(), stChk = getMyLeagueStats(sChk);
+          const meRem = LEAGUE.players && LEAGUE.players[myS];
+          const meSynced = !!(meRem && meRem.mo === curYM && (+meRem.moDmg || 0) === stChk.mo.dmg);
+          if (meSynced) {
+            const mbSt = computeMegaBossState(sChk);
+            if (!mbSt.isPreSeason && mbSt.totalDmg < mbSt.maxHP) {
+              await leagueRollbackMegaBossMonth(curYM, base, mbNow, eventsRaw || {});
+            }
+          }
+        }
+      }
+    } catch (e) {}
+
+    // Alerta de Ultrapassagem no Ranking Semanal
+    try {
+      const curRk = getCurWkRankSnapshot(S(), LEAGUE.players);
+      const prevRk = LEAGUE._myWkPos;
+      if (prevRk && +prevRk.wk === curWk && +prevRk.pos > 0 && curRk.pos > +prevRk.pos && curRk.above) {
+        const ov = curRk.above;
+        const ovMsg = `👀 ${ov.name} ultrapassou-te no Ranking da Liga (#${prevRk.pos} → #${curRk.pos})!`;
+        const ovMeta = { gender: ov.gender, lv: ov.lv, photo: ov.photo };
+        toast(ovMsg, ovMeta);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const fallbackIcon = P.isFriendsApp ? '/GYM-RPG/icon-192.png' : 'icon-192.png';
+          const notifIcon = ov.photo || fallbackIcon;
+          try { new Notification('🏆 Ultrapassagem na Liga!', { body: ovMsg, icon: notifIcon }); }
+          catch (e) { try { new Notification('🏆 Ultrapassagem na Liga!', { body: ovMsg, icon: fallbackIcon }); } catch (e2) {} }
+        }
+      }
+      if (curRk.pos > 0) LEAGUE._myWkPos = { wk: curWk, pos: curRk.pos };
+      else if (prevRk && +prevRk.wk !== curWk) LEAGUE._myWkPos = null;
+    } catch (e) {}
+
     if (V === 'a' && arenaTab === 'league') {
       LEAGUE.seenTs = Date.now();
       const newFeedTs = LEAGUE.feed[0] ? +LEAGUE.feed[0].ts : 0;
@@ -9876,7 +10356,9 @@ async function leaguePoll(force) {
       const mbChanged = JSON.stringify(LEAGUE.megaboss || {}) !== prevMbSig;
       const duelsChanged = JSON.stringify(LEAGUE.duels || {}) !== prevDuelsSig;
       const photoChanged = mkLgPhotoSig(LEAGUE.players) !== prevPhotoSig;
-      if (force || rxChanged || mbChanged || duelsChanged || photoChanged || newFeedTs !== prevFeedTs || Object.keys(LEAGUE.players).length !== prevPCount) {
+      const mbStageEl = $('#mbStage');
+      const mbStageStale = !!(mbStageEl && (mbStageEl.dataset.ym !== curYM || mbStageEl.dataset.boss !== String(getMegaBossByYM(curYM).num)));
+      if (force || mbStageStale || rxChanged || mbChanged || duelsChanged || photoChanged || newFeedTs !== prevFeedTs || Object.keys(LEAGUE.players).length !== prevPCount) {
         const restBox = $('#leagueRestWrap');
         if (restBox) {
           if (lgSub === 'raid' && $('#mbStage')) updateMegaBossDOM();
@@ -10233,6 +10715,14 @@ function loadMegaBossMedia(bossNum, isDead) {
   if (!vid || !img) return;
   keepVideoAlive(vid);
 
+  const bStr = String(bossNum);
+  const switchedBoss = vid.dataset.boss !== bStr;
+  if (switchedBoss) {
+    try { vid.pause(); vid.removeAttribute('src'); vid.load(); } catch (e) {}
+    vid.style.display = 'none';
+    vid.dataset.boss = bStr;
+  }
+
   const jpgUrl = sharedMedia(`megaboss_${bossNum}.jpg`);
   const webpUrl = sharedMedia(`megaboss_${bossNum}.webp`);
   const pngUrl = sharedMedia(`megaboss_${bossNum}.png`);
@@ -10246,7 +10736,8 @@ function loadMegaBossMedia(bossNum, isDead) {
     else if (fbStep === 2) img.src = pngUrl;
     else img.onerror = null;
   };
-  if (img.getAttribute('src') !== jpgUrl && img.getAttribute('src') !== webpUrl) {
+  if (switchedBoss || (img.getAttribute('src') !== jpgUrl && img.getAttribute('src') !== webpUrl && img.getAttribute('src') !== pngUrl)) {
+    img.dataset.boss = bStr;
     img.src = jpgUrl;
   }
   img.style.display = 'block';
@@ -10255,6 +10746,12 @@ function loadMegaBossMedia(bossNum, isDead) {
   const cached = _mediaCache[cacheKey];
   if (cached && cached.type === 'vid') {
     attachArenaVideo(vid, img, cached.src, false);
+    vid.onerror = () => {
+      delete _mediaCache[cacheKey];
+      saveMediaCache();
+      vid.style.display = 'none';
+      img.style.display = 'block';
+    };
     if (isDead) vid.pause();
     return;
   }
@@ -10263,11 +10760,11 @@ function loadMegaBossMedia(bossNum, isDead) {
   // Verifica 1 vez por sessão se o .mp4 já foi carregado — só guarda em cache quando encontrar vídeo!
   if (!_mbVidChecked.has(bossNum)) {
     _mbVidChecked.add(bossNum);
-    fetch(mp4Url, { method: 'HEAD' }).then(r => {
+    fetch(mp4Url, { method: 'HEAD', cache: 'no-cache' }).then(r => {
       if (!r || !r.ok) return;
       _mediaCache[cacheKey] = { type: 'vid', src: mp4Url };
       saveMediaCache();
-      if ($('#mbVid') !== vid) return;
+      if ($('#mbVid') !== vid || vid.dataset.boss !== bStr) return;
       attachArenaVideo(vid, img, mp4Url, false);
       if (_mbDead) vid.pause();
     }).catch(() => {});
@@ -10391,7 +10888,7 @@ function renderMegaBossStageHTML(st) {
       ? `0 / ${fx(st.maxHP)} HP <span class="ar-dead-tag">DERROTADO</span>`
       : `${fx(st.hp)} / ${fx(st.maxHP)} HP${st.pressurePct > 0 ? ` <span class="ar-press-tag">+${st.pressurePct}%</span>` : ''}`;
 
-  return `<div id="mbStage" class="mb-card ${st.isPreSeason ? 'mb-preseason' : ''} ${st.enraged ? 'ar-boss-enrage' : ''} ${st.dead ? 'ar-boss-dead' : ''}" style="--tier-col:${st.boss.col};--tier-glow:${st.boss.glow}">
+  return `<div id="mbStage" data-ym="${st.ym}" data-boss="${st.boss.num}" class="mb-card ${st.isPreSeason ? 'mb-preseason' : ''} ${st.enraged ? 'ar-boss-enrage' : ''} ${st.dead ? 'ar-boss-dead' : ''}" style="--tier-col:${st.boss.col};--tier-glow:${st.boss.glow}">
     <div class="mb-hud-top">
       <div class="ar-boss-head">
         <div id="mbName" class="ar-boss-name">${esc(st.boss.ico + ' ' + st.boss.name)}</div>
@@ -10428,6 +10925,9 @@ function updateMegaBossDOM() {
   const stage = $('#mbStage');
   if (!stage) return false;
   const st = computeMegaBossState(S());
+  const bossChanged = stage.dataset.boss !== String(st.boss.num) || stage.dataset.ym !== st.ym;
+  stage.dataset.boss = String(st.boss.num);
+  stage.dataset.ym = st.ym;
   stage.style.setProperty('--tier-col', st.boss.col);
   stage.style.setProperty('--tier-glow', st.boss.glow);
   stage.classList.toggle('mb-preseason', st.isPreSeason);
@@ -10435,10 +10935,18 @@ function updateMegaBossDOM() {
   stage.classList.toggle('ar-boss-dead', st.dead);
   _mbDead = st.dead;
   _mbEnraged = st.enraged;
-  const vid = $('#mbVid');
-  if (vid && vid.style.display !== 'none') {
-    if (st.dead) vid.pause();
-    else if (vid.paused) vid.play().catch(() => {});
+  const nameEl = $('#mbName'), badgeEl = $('#mbBadge');
+  if (nameEl) nameEl.textContent = `${st.boss.ico} ${st.boss.name}`;
+  if (badgeEl) badgeEl.textContent = st.isPreSeason ? '🔥 PRÉ-TEMPORADA' : `TIER ${st.tier} · ${st.boss.mes.toUpperCase()}`;
+  if (bossChanged) {
+    loadMegaBossMedia(st.boss.num, st.dead);
+    startMegaBossCanvas(st.boss.col, st.enraged, st.dead);
+  } else {
+    const vid = $('#mbVid');
+    if (vid && vid.style.display !== 'none') {
+      if (st.dead) vid.pause();
+      else if (vid.paused) vid.play().catch(() => {});
+    }
   }
   const hpFill = $('#mbHpFill'), hpTxt = $('#mbHpTxt'), phaseSlot = $('#mbPhaseSlot'), okSlot = $('#mbOkSlot'), topSlot = $('#mbTopSlot'), actSlot = $('#mbActSlot'), chestWrap = $('#mbChestWrap'), daysEl = $('#mbDays');
   if (hpFill) {
@@ -10494,6 +11002,108 @@ function showMegaBossLootModal(ym) {
     <button class="g btn-sm btn-full mt1" onclick="document.getElementById('mbLootModal').remove()">Fechar</button>
   </div>`;
   document.body.append(o);
+}
+
+let _claimingMB = false, _rollingBackMB = false;
+
+function refundMyMegaBossClaim(ym) {
+  const myS = getMySlug();
+  const hadLocalTitle = !!(D.mbTitles && D.mbTitles[ym]);
+  const mb = LEAGUE.megaboss || emptyMegaBossState();
+  const myClaimKey = `${ym}_${myS}`;
+  const hadClaim = !!(mb.claims && mb.claims[myClaimKey]);
+  Object.keys(mb.claims || {}).forEach(k => {
+    if (k.startsWith(ym + '_')) delete mb.claims[k];
+  });
+  saveLeagueCache();
+  if (!hadLocalTitle && !hadClaim) return false;
+  if (hadLocalTitle) {
+    const oldT = D.mbTitles[ym] && D.mbTitles[ym].title;
+    delete D.mbTitles[ym];
+    if (oldT && D.p && D.p.title === oldT) delete D.p.title;
+  }
+  D.px = Math.max(0, (+D.px || 0) - MEGA_REWARD_XP);
+  D.pxTs = Date.now();
+  delete D.p.peakXp81;
+  invS();
+  const sNew = S();
+  syncPeakLc(sNew);
+  D.lv = sNew.lv;
+  save();
+  flushCloudNow();
+  return true;
+}
+
+async function leagueRollbackMegaBossMonth(ym, base, mbObj, eventsObj) {
+  if (_rollingBackMB || !base || ym < MEGA_START_YM) return false;
+  _rollingBackMB = true;
+  try {
+    const trophiesObj = (mbObj && mbObj.trophies) || {};
+    const claimsObj = (mbObj && mbObj.claims) || {};
+    const monthsObj = (mbObj && mbObj.months) || {};
+    const tiersObj = (mbObj && mbObj.tiers) || {};
+    const curTr = trophiesObj[ym] || null;
+    const locked = monthsObj[ym] || null;
+    const ymClaimKeys = Object.keys(claimsObj).filter(k => k.startsWith(ym + '_'));
+    const wasUpYm = (mbObj && mbObj.lastUpYm === ym);
+    if (!curTr && !ymClaimKeys.length && !wasUpYm) return false;
+
+    const boss = getMegaBossByYM(ym);
+    const bossNum = (curTr && +curTr.bossNum) || (locked && +locked.bossNum) || boss.num;
+    const revertedTier = (curTr && +curTr.tier > 0)
+      ? Math.max(1, +curTr.tier)
+      : (locked && +locked.tier > 0)
+        ? Math.max(1, +locked.tier)
+        : Math.max(1, (+tiersObj[bossNum] || 1) - (wasUpYm ? 1 : 0));
+    const revertedPressure = (curTr && curTr.pressure != null)
+      ? Math.max(0, Math.round((+curTr.pressure || 0) * 100) / 100)
+      : (locked && locked.pressure != null)
+        ? Math.max(0, Math.round((+locked.pressure || 0) * 100) / 100)
+        : wasUpYm
+          ? Math.max(0, Math.round(((+(mbObj && mbObj.pressure) || 0) - MEGA_PRESSURE_WIN) * 100) / 100)
+          : Math.max(0, Math.round((+(mbObj && mbObj.pressure) || 0) * 100) / 100);
+    const remYms = Object.keys(trophiesObj).filter(k => k !== ym && trophiesObj[k]).sort();
+    const prevUpYm = remYms.length ? remYms[remYms.length - 1] : '';
+
+    const revTs = Date.now();
+    const patchBody = {};
+    patchBody[`megaboss/trophies/${ym}`] = null;
+    ymClaimKeys.forEach(k => { patchBody[`megaboss/claims/${k}`] = null; });
+    patchBody[`megaboss/tiers/${bossNum}`] = revertedTier;
+    patchBody['megaboss/pressure'] = revertedPressure;
+    patchBody['megaboss/lastUpYm'] = prevUpYm;
+    Object.entries(eventsObj || {}).forEach(([evK, ev]) => {
+      if (ev && ev.type === 'megaboss' && ev.d && String(ev.d).slice(0, 7) === ym && /MEGA-BOSS ABATIDO/i.test(String(ev.text || ''))) {
+        patchBody[`events/${evK}`] = null;
+      }
+    });
+    patchBody['meta/rev'] = revTs;
+
+    const pr = await fetch(`${base}.json`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patchBody)
+    });
+    if (!pr || !pr.ok) return false;
+    _lgRev = revTs;
+
+    delete trophiesObj[ym];
+    ymClaimKeys.forEach(k => { delete claimsObj[k]; });
+    LEAGUE.megaboss.trophies = trophiesObj;
+    LEAGUE.megaboss.claims = claimsObj;
+    LEAGUE.megaboss.tiers = Object.assign({}, tiersObj, { [bossNum]: revertedTier });
+    LEAGUE.megaboss.pressure = revertedPressure;
+    LEAGUE.megaboss.lastUpYm = prevUpYm;
+    LEAGUE.feed = (LEAGUE.feed || []).filter(ev => !(ev && ev.type === 'megaboss' && ev.d && String(ev.d).slice(0, 7) === ym && /MEGA-BOSS ABATIDO/i.test(String(ev.text || ''))));
+
+    const refunded = refundMyMegaBossClaim(ym);
+    saveLeagueCache();
+    if (refunded) leaguePush(null, null, S());
+    toast('↩ Recompensa do Mega-Boss deste mês revertida (o Boss ainda está vivo!).');
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    _rollingBackMB = false;
+  }
 }
 
 let _claimingMB = false;
@@ -10817,10 +11427,12 @@ function renderLeagueDuelsHTML() {
   const s = S(), myLg = getMyLeagueStats(s);
   const dow = new Date().getDay(), weekEnded = (dow === 6 || dow === 0);
   const getP = slug => {
-    if (slug === myS) return { gender: P.isMidina ? 'f' : 'm', lv: s.lv, photo: (D.p && D.p.photo) || '', rel: myLg.cur.rel, tr: myLg.cur.trades };
+    if (slug === myS) return { gender: P.isMidina ? 'f' : 'm', lv: s.lv, photo: (D.p && D.p.photo) || '', rel: myLg.duel.rel, tr: myLg.duel.trades };
     const p = (LEAGUE.players && LEAGUE.players[slug]) || {};
     const onWk = +p.wk === curWk;
-    return { gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', rel: onWk ? (+p.wkRel || 0) : 0, tr: onWk ? (+p.wkTrades || 0) : 0 };
+    const relVal = onWk ? (p.wkDuelRel != null ? (+p.wkDuelRel || 0) : (+p.wkRel || 0)) : 0;
+    const trVal = onWk ? (p.wkDuelTrades != null ? (+p.wkDuelTrades || 0) : (+p.wkTrades || 0)) : 0;
+    return { gender: p.gender || 'm', lv: +p.lv || 1, photo: p.photo || '', rel: relVal, tr: trVal };
   };
 
   const visible = all
@@ -11352,7 +11964,7 @@ function runSyncTask(fn) {
 }
 
 function dhObj(o) {
-  return JSON.stringify(o || {}, (k, v) => (k === 'ts' || k === 'al' || k === 'lv' || k === 'bk' || k === 'rv' || k === 'profile' || k === 'v') ? undefined : v);
+  return JSON.stringify(o || {}, (k, v) => (k === 'ts' || k === 'al' || k === 'lv' || k === 'bk' || k === 'rv' || k === 'lastWrapYM' || k === 'profile' || k === 'v') ? undefined : v);
 }
 function dh() { return dhObj(D); }
 function saveLocal() { lss(KEY, JSON.stringify(D)); }
@@ -11498,13 +12110,16 @@ function smartMergeObjects(rd, L) {
     races: mergedRaces,
     racesDel,
     mch: mergeMch(rd.mch, L.mch),
-    mbTitles: Object.assign({}, rd.mbTitles || {}, L.mbTitles || {}),
+    mbTitles: lPxTs > rPxTs ? Object.assign({}, L.mbTitles || {}) : rPxTs > lPxTs ? Object.assign({}, rd.mbTitles || {}) : Object.assign({}, rd.mbTitles || {}, L.mbTitles || {}),
     duelClaims: Object.assign({}, rd.duelClaims || {}, L.duelClaims || {}),
     duelRec: (L.duelRec && ((+L.duelRec.w || 0) + (+L.duelRec.l || 0) + (+L.duelRec.t || 0)) >= ((+(rd.duelRec && rd.duelRec.w) || 0) + (+(rd.duelRec && rd.duelRec.l) || 0) + (+(rd.duelRec && rd.duelRec.t) || 0))) ? L.duelRec : (rd.duelRec || { w: 0, l: 0, t: 0 }),
     cx: mergeCx(rd.cx, L.cx),
     exTypes: Object.assign({}, rd.exTypes || {}, L.exTypes || {}),
+    exNotes: Object.assign({}, lt >= rt ? (rd.exNotes || {}) : (L.exNotes || {}), lt >= rt ? (L.exNotes || {}) : (rd.exNotes || {})),
     u: mergeU(rd.u, L.u),
-    wh: mergeWh(rd.wh, L.wh, whDel)
+    wh: mergeWh(rd.wh, L.wh, whDel),
+    ...(L.lastWrapYM || rd.lastWrapYM ? { lastWrapYM: String(L.lastWrapYM || '') >= String(rd.lastWrapYM || '') ? L.lastWrapYM : rd.lastWrapYM } : {}),
+    ...((+L.rv || +rd.rv) ? { rv: Math.max(+L.rv || 0, +rd.rv || 0) } : {})
   };
 }
 function replaceD(o, preserveEdit) {
@@ -11512,8 +12127,9 @@ function replaceD(o, preserveEdit) {
   const prevRaceEdit = preserveEdit ? raceEditId : '';
   editIdx = -1; raceEditId = '';
   Object.keys(D).forEach(k => delete D[k]);
-  Object.assign(D, { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 } }, o);
+  Object.assign(D, { p: {}, ss: [], ssDel: {}, wh: [], whDel: {}, cx: {}, exTypes: {}, exNotes: {}, u: {}, races: [], racesDel: [], mch: {}, mbTitles: {}, duelClaims: {}, duelRec: { w: 0, l: 0, t: 0 } }, o);
   if (!D.exTypes || typeof D.exTypes !== 'object') D.exTypes = {};
+  if (!D.exNotes || typeof D.exNotes !== 'object') D.exNotes = {};
   if (!Array.isArray(D.races)) D.races = [];
   if (!Array.isArray(D.racesDel)) D.racesDel = [];
   if (!D.ssDel || typeof D.ssDel !== 'object') D.ssDel = {};
@@ -12105,7 +12721,7 @@ function vBkHistHtml() {
 }
 
 const out = t => { $('#io').value = t; $('#io').select(); };
-const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
+const xj = () => out(JSON.stringify({ v: 11, p: D.p, ss: D.ss, ssDel: D.ssDel || {}, whDel: D.whDel || {}, races: D.races || [], racesDel: D.racesDel || [], mch: D.mch || {}, mbTitles: D.mbTitles || {}, duelClaims: D.duelClaims || {}, duelRec: D.duelRec || { w: 0, l: 0, t: 0 }, cx: D.cx, exTypes: D.exTypes || {}, exNotes: D.exNotes || {}, plans: D.plans, pm: D.pm, px: D.px, ...(D.pxTs ? { pxTs: D.pxTs } : {}), wh: D.wh, duo: D.duo }));
 const xc = () => out('data;dia;exercicio;peso;reps\n' + D.ss.flatMap(s => s.ex.flatMap(e => e.s.map(([w, r]) => [s.d, s.day, e.n, fmKm(w), isTimeMinEx(e.n) ? fmtMin(r) : r].join(';')))).join('\n'));
 const cp = () => { const t = $('#io'); t.select(); try { navigator.clipboard.writeText(t.value).catch(() => document.execCommand('copy')); } catch (e) { document.execCommand('copy'); } toast('Copiado'); };
 const fl = i => { const r = new FileReader(); r.onload = () => imp(r.result); r.readAsText(i.files[0]); };
@@ -12135,6 +12751,7 @@ function imp(t) {
       if (o.pm && !D.pm) D.pm = o.pm;
       if (o.px && !D.px) D.px = o.px;
       if (o.exTypes) D.exTypes = Object.assign({}, D.exTypes || {}, o.exTypes);
+      if (o.exNotes && typeof o.exNotes === 'object') D.exNotes = Object.assign({}, D.exNotes || {}, o.exNotes);
       if (o.plans && P.customPlans) D.plans = o.plans;
       Object.entries(o.cx || {}).forEach(([k, v]) => D.cx[k] = [...new Set([...(D.cx[k] || []), ...v])]);
     } else {
@@ -12167,9 +12784,10 @@ async function forceRefreshApp() {
   try {
     const dir = location.pathname.replace(/[^/]*$/, '');
     const prefix = `gymrpg_${dir.replace(/[^a-z0-9]/gi, '_') || 'root'}_`;
+    try { localStorage.removeItem(MEDIA_MAP_KEY); } catch (e) {}
     if ('caches' in window) {
       const ks = await caches.keys();
-      await Promise.all(ks.filter(k => k !== 'gymrpg_media_v1' && (k.startsWith(prefix) || k.startsWith('gymrpg-'))).map(k => caches.delete(k)));
+      await Promise.all(ks.filter(k => k === 'gymrpg_media_v1' || k.startsWith(prefix) || k.startsWith('gymrpg-')).map(k => caches.delete(k)));
     }
     if ('serviceWorker' in navigator) {
       const regs = await navigator.serviceWorker.getRegistrations();
@@ -13016,6 +13634,7 @@ function boot() {
       cardioPick = z.cardioPick || {};
     }
   } catch (e) {}
+  _lastActiveDay = td();
   srt();
   R();
   initAppBg();
@@ -13068,6 +13687,15 @@ function boot() {
       flushDraftNow();
       flushFbKeepalive();
     } else {
+      const todayNow = td();
+      const dayRolled = !!(_lastActiveDay && _lastActiveDay !== todayNow);
+      _lastActiveDay = todayNow;
+      if (dayRolled) {
+        invS();
+        R();
+        rvChk();
+        chkMonthlyWrap();
+      }
       onOpen();
       syncCanvasLoops();
       if (!ECO) {
@@ -13084,7 +13712,7 @@ function boot() {
         if (DUO.url && fbSyncEnabled() && !skipWorkoutPull) fbCloudPull(false);
         if (CL.tok && Date.now() <= CL.exp - 180000) cloudPoll();
         else if (lsg(P.gAccKey)) gSilentRefresh();
-        if (V !== 't') { duoPoll(true); leaguePoll(false); }
+        if (V !== 't') { duoPoll(true); leaguePoll(dayRolled); }
         checkPendingRacePushes();
       }, 1200);
     }
